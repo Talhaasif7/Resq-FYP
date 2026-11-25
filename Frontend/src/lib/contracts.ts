@@ -7,6 +7,7 @@ export const crisisSchema = z.object({
   title: z.string(),
   titleUr: z.string(),
   description: z.string().default(""),
+  descriptionUr: z.string().default(""),
   location: z.string(),
   locationUr: z.string(),
   category: categorySchema,

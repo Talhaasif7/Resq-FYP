@@ -484,3 +484,22 @@
     }
   }
 }
+
+@layer components {
+  /* English / Urdu listen buttons shown with every alert. */
+  .alert-voice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
+  }
+  .alert-voice .action,
+  .alert-voice .text-action {
+    min-height: 44px;
+    gap: 0.4rem;
+  }
+  .alert-voice .form-error {
+    flex-basis: 100%;
+  }
+}

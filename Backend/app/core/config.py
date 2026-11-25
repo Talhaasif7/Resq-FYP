@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     ROUTING_SSL_ROOT_CERT: str = str(BASE_DIR / "config" / "supabase-root-ca.crt")
     ROUTING_STATEMENT_TIMEOUT_MS: int = 1600
     ENABLE_ML_MODELS: bool = False
+    # Server-side English + Urdu voice for every alert (local models, ~600 MB download once).
+    ENABLE_VOICE_MODELS: bool = True
+    VOICE_CACHE_DIR: str = str(BASE_DIR / "data" / "voice")
     API_TIMEOUT_SECONDS: float = 10.0
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587

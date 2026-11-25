@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from sqlalchemy import text
 
-from app.api import accounts, admin_settings, agency_simulator, alerts, auth, community, google_auth, media, official_feeds, routing, shelters, sos, verify
+from app.api import accounts, admin_settings, agency_simulator, alerts, auth, community, google_auth, media, official_feeds, routing, shelters, sos, verify, voice
 from app.db.routing import RoutingDatabase
 from app.core.config import settings
 from app.core.transport import close_http_client
@@ -53,6 +53,14 @@ async def lifespan(app: FastAPI):
     poller = OfficialFeedPoller(sources,repository_factory(),feed_client)
     app.state.official_feed_poller = poller
     poll_task = asyncio.create_task(poller.run())
+    # Bilingual alert voice: models load in a background thread, then audio is pre-generated.
+    if settings.ENABLE_VOICE_MODELS and settings.ENVIRONMENT != "test":
+        from app.db.reports import get_report_repository
+        from app.services.voice import voice_engine
+        from app.services.voice_warmer import VoiceWarmer
+        report_factory = app.dependency_overrides.get(get_report_repository, get_report_repository)
+        app.state.voice_tasks = [asyncio.create_task(asyncio.to_thread(voice_engine.load)),
+                                 asyncio.create_task(VoiceWarmer(report_factory, repository_factory).run())]
     # Large model downloads are opt-in and never run on the request event loop.
     if settings.ENABLE_ML_MODELS:
         from app.services.verification import verification_engine
@@ -61,9 +69,9 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        for alert_task in alert_tasks:
+        for alert_task in [*alert_tasks, *getattr(app.state, "voice_tasks", [])]:
             alert_task.cancel()
-        await asyncio.gather(*alert_tasks,return_exceptions=True)
+        await asyncio.gather(*alert_tasks,*getattr(app.state, "voice_tasks", []),return_exceptions=True)
         if poll_task:
             poll_task.cancel()
             try:
@@ -98,6 +106,7 @@ def create_app() -> FastAPI:
     application.include_router(sos.router)
     application.include_router(sos.responder_router)
     application.include_router(admin_settings.router)
+    application.include_router(voice.router)
     application.include_router(media.router)
     application.include_router(routing.router)
     application.include_router(official_feeds.router)

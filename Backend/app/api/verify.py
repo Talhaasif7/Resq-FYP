@@ -38,7 +38,8 @@ async def verify_incident_report(report: ReportInput, request: Request, backgrou
     except TimeoutError:
         raise HTTPException(503, "Report analysis is busy. Please try again shortly.", headers={"Retry-After": "5"}) from None
     crisis = Crisis(id=str(uuid4()), title=report.title, titleUr=report.title_ur or report.title,
-                    description=report.description, location=report.location, locationUr=report.location,
+                    description=report.description, descriptionUr=report.description_ur or "",
+                    location=report.location, locationUr=report.location,
                     category=report.category, severity=report.severity, trustScore=50,
                     latitude=report.latitude, longitude=report.longitude)
     threshold = (await run_in_threadpool(platform.current)).suspicious_threshold

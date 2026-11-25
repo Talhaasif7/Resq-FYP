@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Clock3, CloudOff, ExternalLink, Radio, RefreshCw } from "lucide-react";
 import { api } from "@/lib/api";
+import AlertVoice from "./AlertVoice";
 import { useTranslation } from "@/contexts/LanguageContext";
 
 const advisorySchema = z.object({
@@ -135,6 +136,12 @@ export default function OfficialAdvisories() {
                   <time dateTime={item.expires_at}>{formatTime(item.expires_at)}</time>
                 </span>
               </div>
+              <AlertVoice
+                kind="advisory"
+                id={item.id}
+                compact
+                fallback={{ en: `${item.title}. ${item.area}. ${item.description}`, ur: "" }}
+              />
               <a
                 className="text-action"
                 href={item.source_url}

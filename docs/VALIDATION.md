@@ -93,3 +93,7 @@ Implemented: standard Web Push replacing Firebase, shelter administration and ne
 ### NDMA/PDMA page readers (26 November 2026)
 
 Backend **248 passed** (16 optional database cases skipped), frontend **40 unit tests** passed, typecheck/lint/format clean. Parsers are tested against trimmed copies of the real NDMA alerts, NDMA advisories and PDMA Sindh pages. A live read-only run against the real sites (into a temporary SQLite file) ingested 11 current NDMA alerts and 1 NDMA advisory document as pending review; PDMA Sindh had no advisory from the last 7 days. PDMA Punjab refused connections from the development network.
+
+### Bilingual voice for every alert (26 November 2026)
+
+Backend **259 passed**, frontend **40 unit** and **68 browser** tests passed (typecheck, lint, format clean). Voice tests use a stand-in engine: scripts, number spelling, caching, the audio endpoint, pre-generation and the device-voice fallback are covered. **Not verified with the real models:** the English and Urdu speech models (`facebook/mms-tts-*`) could not be downloaded on the development network (about 20 KB/s), so Urdu translation quality, speech quality and synthesis time are untested. Machine-translated Urdu has not been reviewed by a person.

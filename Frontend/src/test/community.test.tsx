@@ -65,6 +65,7 @@ const crisis: Crisis = {
   title: "Bridge closed",
   titleUr: "پل بند ہے",
   description: "Bridge is blocked",
+  descriptionUr: "",
   location: "Lahore",
   locationUr: "لاہور",
   category: "floods",

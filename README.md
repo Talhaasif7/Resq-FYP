@@ -19,7 +19,7 @@ ResQ lets citizens report incidents with location, photos and voice notes; indep
 | Safe routing | PostGIS/pgRouting routes that avoid reported hazard buffers (Central Lahore road network), spoken route guidance in English or Urdu. |
 | Shelters | Admin-maintained directory, "Shelters near me" (20 → 50 → 100 km), distances, directions, capacity status. |
 | SOS | 5-second cancel window, GPS or last-known location, push to verified volunteers and admins, responder queue with acknowledge/resolve. ResQ does not dispatch emergency services. |
-| Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts, SOS, review and KYC reminders; device voice for critical alerts. |
+| Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts, SOS, review and KYC reminders; server-generated English and Urdu voice for every alert's full description (device voice as fallback). |
 | Official advisories | NDMA alerts and advisories and PDMA Sindh advisories read from their public websites, plus PMD CAP, shown as unreviewed source advisories and queued for admin review. |
 | Community | Public Q&A with votes and verified answers, per-incident live chat with presence and reconnect queueing, multilingual moderation (abuse, threats, CNIC numbers, donation fraud, links). |
 | Offline and install | Last alerts and shelters readable offline, installable web app (manifest + service worker). |
@@ -80,6 +80,7 @@ Backend settings are read from `Backend/.env` (never committed):
 | `SCRAPE_AGENCY_PAGES` | `true` by default: read the public NDMA and PDMA Sindh pages every 15 minutes. See [official feeds](docs/OFFICIAL_FEEDS.md). |
 | `NDMA_FEED_URL`, `PDMA_FEED_URL`, `OFFICIAL_FEED_SOURCES` | Optional approved JSON feeds; configured sources replace the defaults. |
 | `REDIS_URL` | Distributed rate limiting (required in production). |
+| `ENABLE_VOICE_MODELS`, `VOICE_CACHE_DIR` | `true` by default: load the local translation and English/Urdu speech models (about 600 MB, downloaded once) and cache generated audio. |
 | `ENABLE_ML_MODELS` | `false` by default. Loads the multilingual classifier used for scoring and Q&A relevance moderation. |
 | `ENVIRONMENT` | `development`, `test` or `production`. Production rejects SQLite, missing credentials and non-HTTPS origins. |
 
@@ -126,13 +127,13 @@ npm run build
 npm run test:e2e
 ```
 
-Latest results: 248 backend tests, 40 frontend unit tests and 67 browser tests pass. Browser tests use mocked API responses, except the live-simulator spec, which needs the API running. See [the validation record](docs/VALIDATION.md).
+Latest results: 259 backend tests, 40 frontend unit tests and 68 browser tests pass. Browser tests use mocked API responses, except the live-simulator spec, which needs the API running. See [the validation record](docs/VALIDATION.md).
 
 ## Operational scope and limits
 
 - ResQ records and relays SOS signals; it does not dispatch Rescue 1122 or police.
 - Routing covers the imported Central Lahore road network and avoids reported hazard buffers; it gives route guidance, not turn-by-turn navigation, and cannot prove a road is open.
 - NDMA/PDMA advisories are read from public websites and stay "awaiting local review"; broad regional warnings never become map hazards automatically. PDMA Punjab, KP and Balochistan publish nothing machine-readable that could be read.
-- Not yet connected: server-generated Urdu/English voice audio, SMS (OTP and push fallback), a native mobile app.
+- Not yet connected: SMS (OTP and push fallback), a native mobile app.
 - The WebSocket hubs are single-process; multi-worker deployment needs shared pub/sub (Redis).
 - Empty alerts and map coverage do not mean an area is safe, and community content is not official guidance.

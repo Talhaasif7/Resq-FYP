@@ -18,6 +18,13 @@ from app.db.sos import SQLiteSOSRepository, get_sos_repository
 from app.db.app_settings import SQLiteSettingsRepository, get_settings_repository
 
 
+@pytest.fixture(autouse=True)
+def no_voice_models(monkeypatch):
+    """Tests never download or load the real voice models; test_voice uses a stand-in."""
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "ENABLE_VOICE_MODELS", False)
+
+
 @pytest.fixture
 def repository(tmp_path):
     return SQLiteReportRepository(str(tmp_path / "reports.sqlite3"))

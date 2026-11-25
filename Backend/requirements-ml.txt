@@ -1,5 +1,9 @@
 -r requirements.txt
-transformers>=4.40,<5
+transformers>=4.40,<6
 torch>=2.5,<3
 scipy>=1.14,<2
 numpy>=1.26,<3
+# Bilingual alert voice (translation tokenizer, MP3 encoding)
+sentencepiece>=0.2,<1
+sacremoses>=0.1
+lameenc>=1.7,<2

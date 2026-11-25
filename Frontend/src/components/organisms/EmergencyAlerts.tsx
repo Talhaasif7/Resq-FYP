@@ -11,6 +11,8 @@ import {
 } from "@/lib/emergency-notifications";
 import { storage } from "@/lib/storage";
 import { cancelSpeechFor, speakFor } from "@/lib/speech";
+import { incidentFallback, playAlertVoice } from "@/lib/alert-voice";
+import AlertVoice from "./AlertVoice";
 
 const voiceOwner = Symbol("emergency-voice");
 
@@ -30,31 +32,20 @@ export default function EmergencyAlerts({
   const [busy, setBusy] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
   const lastCritical = useRef<EmergencyEvent>();
+  // Critical alerts are read aloud in the selected language: the server's English/Urdu
+  // audio (full description) when ready, otherwise the device voice.
   const speak = (event: EmergencyEvent) => {
-    if (!("speechSynthesis" in window)) {
-      setMessage(t("voiceUnavailable"));
-      return;
-    }
-    const voice = window.speechSynthesis
-      .getVoices()
-      .find((item) => item.lang.toLowerCase().startsWith(language));
-    if (!voice) {
-      setMessage(t("voiceUnavailable"));
-      return;
-    }
     const alert = event.alert;
-    const speech = new SpeechSynthesisUtterance(
-      `${alert.source === "demo" ? t("sample") + ". " : ""}${isUrdu ? alert.titleUr : alert.title}. ${isUrdu ? alert.locationUr : alert.location}. ${t("critical")}.`,
-    );
-    speech.voice = voice;
-    speech.lang = voice.lang;
-    speech.rate = 0.9;
-    speech.onerror = () => setMessage(t("enableVoiceNote"));
-    try {
-      speakFor(voiceOwner, speech);
-    } catch {
-      setMessage(t("voiceFailed"));
-    }
+    void playAlertVoice(
+      "incident",
+      alert.id,
+      isUrdu ? "ur" : "en",
+      () => undefined,
+      incidentFallback({
+        ...alert,
+        title: `${alert.source === "demo" ? t("sample") + ". " : ""}${alert.title}`,
+      }),
+    ).catch(() => setMessage(t("voiceUnavailable")));
   };
   useEmergencyWebSockets((event) => {
     if (sampleMode) return;
@@ -169,6 +160,12 @@ export default function EmergencyAlerts({
           <small>
             {isUrdu ? latest.alert.locationUr : latest.alert.location} · {t(latest.alert.severity)}
           </small>
+          <AlertVoice
+            kind="incident"
+            id={latest.alert.id}
+            compact
+            fallback={incidentFallback(latest.alert)}
+          />
           <Link className="text-action" to="/dashboard">
             {t("viewDashboard")}
           </Link>
