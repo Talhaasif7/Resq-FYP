@@ -1,0 +1,112 @@
+@layer components {
+  .situation-map .map-error {
+    inset-inline-start: 52px;
+    inset-inline-end: 12px;
+  }
+  .routing-coverage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem;
+    margin: 0 1.25rem 1.25rem;
+    padding: 0.8rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 12px;
+    font-size: 0.75rem;
+  }
+  .safe-route-planner {
+    border-top: 1px solid hsl(var(--border));
+  }
+  .safe-route-planner .panel-heading h3 {
+    font-weight: 700;
+    font-size: 1rem;
+  }
+  .safe-route-planner fieldset {
+    display: grid;
+    gap: 1rem;
+  }
+  .route-note {
+    margin: 0 1.25rem 1.2rem;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.75rem;
+    line-height: 1.9;
+  }
+  .route-endpoint-grid {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .route-endpoint {
+    display: grid;
+    gap: 0.8rem;
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 15px;
+    background: hsl(var(--muted) / 0.4);
+  }
+  .route-endpoint > strong {
+    font-size: 0.8125rem;
+  }
+  .route-endpoint .form-grid {
+    gap: 0.6rem;
+  }
+  .route-endpoint input {
+    min-width: 0;
+  }
+  .route-endpoint .text-action {
+    font-size: 0.6875rem;
+    text-align: start;
+  }
+  .safe-route-planner .report-form > .action {
+    width: 100%;
+    margin-top: 1rem;
+  }
+  .route-result {
+    display: flex;
+    align-items: start;
+    gap: 0.7rem;
+    background: hsl(var(--safety) / 0.08);
+    border: 1px solid hsl(var(--safety) / 0.4);
+    color: hsl(var(--safety));
+    border-radius: 15px;
+    padding: 1rem;
+    margin-top: 1rem;
+  }
+  .route-result > svg {
+    flex-shrink: 0;
+  }
+  .route-result strong {
+    font-size: 0.8125rem;
+  }
+  .route-result p,
+  .route-result small {
+    display: block;
+    font-size: 0.75rem;
+    line-height: 1.9;
+  }
+  .route-result .icon-action {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+  }
+  .route-pick-prompt {
+    position: absolute;
+    top: 12px;
+    inset-inline: 15%;
+    z-index: 450;
+    padding: 0.75rem;
+    border-radius: 10px;
+    background: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    color: hsl(var(--foreground));
+    box-shadow: 0 3px 12px #0002;
+    text-align: center;
+    font-size: 0.8125rem;
+    pointer-events: none;
+  }
+  @media (max-width: 1200px) {
+    .route-endpoint-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+}

@@ -1,4 +1,17 @@
 import React from "react";
+import { useTranslation } from "@/contexts/LanguageContext";
+
+function SectionFallback({ retry }: { retry: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="empty-state" role="alert">
+      <p>{t("sectionError")}</p>
+      <button className="action secondary" onClick={retry}>
+        {t("retry")}
+      </button>
+    </div>
+  );
+}
 
 interface Props {
   children: React.ReactNode;
@@ -23,17 +36,7 @@ class ErrorBoundary extends React.Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        this.props.fallback ?? (
-          <div className="flex h-full min-h-[200px] flex-col items-center justify-center rounded-2xl border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground">
-            <p className="font-medium text-foreground">Something went wrong loading this section.</p>
-            <button
-              onClick={() => this.setState({ hasError: false })}
-              className="mt-2 text-xs text-primary hover:underline"
-            >
-              Try again
-            </button>
-          </div>
-        )
+        this.props.fallback ?? <SectionFallback retry={() => this.setState({ hasError: false })} />
       );
     }
     return this.props.children;

@@ -1,0 +1,182 @@
+@layer components {
+  .approval-layout {
+    display: grid;
+    grid-template-columns: minmax(230px, 0.65fr) minmax(0, 1.35fr);
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .approval-progress,
+  .approval-main,
+  .account-review-card,
+  .email-verification-card {
+    padding: clamp(1.2rem, 3vw, 2.25rem);
+    min-width: 0;
+  }
+  .approval-progress {
+    display: grid;
+    gap: 1.4rem;
+    background: hsl(var(--secondary));
+  }
+  .approval-progress h2,
+  .approval-main > h2,
+  .account-review-card h2 {
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.5;
+  }
+  .approval-progress > p {
+    color: hsl(var(--muted-foreground));
+    font-size: 0.8125rem;
+    line-height: 1.9;
+  }
+  .approval-steps {
+    display: grid;
+    gap: 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  .approval-steps li {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    font-size: 0.8125rem;
+  }
+  .approval-steps li > span {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border: 1px solid hsl(var(--border));
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: hsl(var(--card));
+  }
+  .approval-steps li[data-done="true"] > span {
+    background: var(--lime);
+    color: #26351a;
+    border-color: #718f44;
+  }
+  .approval-main .state-card {
+    border: 0;
+    padding-inline: 0;
+    box-shadow: none;
+  }
+  .approval-main > .page-subtitle {
+    margin-top: 0.65rem;
+  }
+  .approval-form .kyc-fields {
+    display: grid;
+    gap: 1.15rem;
+    padding: 1.2rem;
+    border: 1px solid hsl(var(--border));
+    border-radius: 16px;
+    background: hsl(var(--secondary) / 0.5);
+  }
+  .approval-form input[type="file"] {
+    padding: 0.75rem;
+    height: auto;
+    font-size: 0.75rem;
+    max-width: 100%;
+  }
+  .approval-form input[type="file"]::file-selector-button {
+    background: hsl(var(--secondary));
+    color: hsl(var(--foreground));
+    border: 1px solid hsl(var(--border));
+    border-radius: 6px;
+    padding: 0.5rem;
+    margin-inline-end: 0.6rem;
+    cursor: pointer;
+  }
+  .approval-form .checkbox-label,
+  .account-review-card .checkbox-label {
+    display: flex;
+    align-items: start;
+    gap: 0.75rem;
+    line-height: 1.9;
+  }
+  .approval-form input[type="checkbox"],
+  .account-review-card input[type="checkbox"] {
+    min-height: 20px;
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+  }
+  .approval-banner {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    margin-bottom: 1.25rem;
+  }
+  .approval-banner svg {
+    flex-shrink: 0;
+  }
+  .approval-banner .text-action {
+    margin-inline-start: auto;
+  }
+  .account-review-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+    align-items: start;
+  }
+  .account-review-card > h2 {
+    margin-top: 0.9rem;
+  }
+  .application-facts {
+    display: grid;
+    gap: 0.8rem;
+    margin: 1.5rem 0;
+  }
+  .application-facts > div {
+    display: grid;
+    gap: 0.3rem;
+    border-bottom: 1px solid hsl(var(--border));
+    padding-bottom: 0.8rem;
+  }
+  .application-facts dt {
+    font-size: 0.6875rem;
+    color: hsl(var(--muted-foreground));
+  }
+  .application-facts dd {
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+    line-height: 1.8;
+    text-align: start;
+    white-space: pre-wrap;
+  }
+  .account-review-card .review-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+  .account-review-card .review-actions > button {
+    flex: 1;
+    min-height: 48px;
+  }
+  .email-verification-card {
+    max-width: 620px;
+    display: grid;
+    gap: 1.25rem;
+  }
+  .email-verification-card .account-form {
+    margin-top: 0;
+  }
+  @media (max-width: 1000px) {
+    .account-review-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 700px) {
+    .approval-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .approval-progress {
+      gap: 1rem;
+    }
+    .approval-progress > .card-emblem {
+      display: none;
+    }
+  }
+}

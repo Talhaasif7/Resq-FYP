@@ -63,3 +63,21 @@ pids
 *.pid
 *.seed
 *.pid.lock
+
+# Local report storage and QA artifacts
+Backend/data/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+Frontend/test-results/
+Frontend/playwright-report/
+
+Backend/.test-tmp/
+.test-tmp/
+Backend/config/*service-account*.json
+Backend/config/firebase-admin*.json
+deploy/secrets/
+pytest-cache-files-*/
+
+# Large project documents (the 161 MB Phase-I report exceeds GitHub limits)
+*.docx

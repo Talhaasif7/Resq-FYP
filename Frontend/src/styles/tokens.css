@@ -1,0 +1,204 @@
+/* ResQ Pulse: warm neutrals, electric lime, violet and independent alert states. */
+@layer base {
+  :root {
+    color-scheme: light;
+    --ink: #181c19;
+    --ink-muted: #5a615b;
+    --lime: #d5fa78;
+    --lavender: #e9e2ff;
+    --studio-line: #dddfd6;
+    --studio-surface: #f7f8f2;
+    --background: 75 22% 97%;
+    --foreground: 150 6% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 150 6% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 150 6% 10%;
+    --primary: 258 65% 43%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 75 13% 92%;
+    --secondary-foreground: 150 6% 18%;
+    --muted: 75 12% 95%;
+    --muted-foreground: 150 4% 36%;
+    --accent: 258 65% 96%;
+    --accent-foreground: 258 65% 35%;
+    --destructive: 348 69% 39%;
+    --destructive-foreground: 0 0% 100%;
+    --alert: 348 69% 39%;
+    --alert-foreground: 0 0% 100%;
+    --safety: 162 67% 26%;
+    --safety-foreground: 0 0% 100%;
+    --info: 205 80% 31%;
+    --info-foreground: 0 0% 100%;
+    --trust: 35 90% 28%;
+    --trust-foreground: 0 0% 100%;
+    --warning: 35 90% 28%;
+    --warning-foreground: 0 0% 100%;
+    --border: 75 10% 85%;
+    --input: 150 5% 58%;
+    --ring: 258 65% 43%;
+    --radius: 1rem;
+    --sidebar-background: 225 48% 10%;
+    --sidebar-foreground: 223 30% 94%;
+    --sidebar-primary: 160 80% 77%;
+    --sidebar-primary-foreground: 225 48% 10%;
+    --sidebar-accent: 227 32% 20%;
+    --sidebar-accent-foreground: 223 30% 94%;
+    --sidebar-border: 225 28% 26%;
+    --sidebar-ring: 160 80% 77%;
+    --glass-bg: 0 0% 100%;
+    --glass-border: 224 24% 87%;
+    --gradient-primary: linear-gradient(120deg, hsl(258 65% 43%), hsl(270 59% 40%));
+    --gradient-mesh: none;
+    --gradient-trust: linear-gradient(125deg, #925a09, #a24519);
+    --shadow-md: 0 3px 6px hsl(225 55% 20% / 0.02), 0 14px 32px hsl(225 55% 20% / 0.035);
+    --shadow-lg: 0 16px 45px hsl(225 55% 20% / 0.09);
+    --map-ocean: #f1f1e9;
+    --map-grid: #d2d9c9;
+    --map-land-start: #e2e9d5;
+    --map-land-end: #c6d8ac;
+    --map-outline: #81946b;
+    --map-label: #425635;
+    --map-context: #e8ebdf;
+    --map-context-border: #d5dac8;
+    --map-river: #789bad;
+    --map-glow: #b3d673;
+    --map-marker-border: #ffffff;
+  }
+  .dark {
+    color-scheme: dark;
+    --ink: #f1f4e9;
+    --ink-muted: #b3bdb5;
+    --studio-line: #353d37;
+    --studio-surface: #111713;
+    --lavender: #332943;
+    --background: 150 10% 7%;
+    --foreground: 75 22% 95%;
+    --card: 150 8% 11%;
+    --card-foreground: 75 22% 95%;
+    --popover: 150 8% 11%;
+    --popover-foreground: 75 22% 95%;
+    --primary: 260 100% 83%;
+    --primary-foreground: 258 45% 14%;
+    --secondary: 150 7% 17%;
+    --secondary-foreground: 75 22% 95%;
+    --muted: 150 6% 15%;
+    --muted-foreground: 90 7% 72%;
+    --accent: 260 25% 21%;
+    --accent-foreground: 260 100% 87%;
+    --destructive: 351 100% 79%;
+    --destructive-foreground: 350 55% 13%;
+    --alert: 351 100% 79%;
+    --alert-foreground: 350 55% 13%;
+    --safety: 160 70% 72%;
+    --safety-foreground: 160 50% 10%;
+    --info: 202 80% 74%;
+    --info-foreground: 202 55% 12%;
+    --trust: 39 90% 74%;
+    --trust-foreground: 35 60% 12%;
+    --warning: 39 90% 74%;
+    --warning-foreground: 35 60% 12%;
+    --border: 150 6% 24%;
+    --input: 150 5% 48%;
+    --ring: 260 100% 83%;
+    --glass-bg: 224 34% 11%;
+    --glass-border: 225 24% 23%;
+    --gradient-primary: linear-gradient(125deg, #c3a8ff, #d7c5ff);
+    --shadow-md: 0 8px 30px #00000014;
+    --shadow-lg: 0 18px 45px #00000024;
+    --map-ocean: #14221c;
+    --map-grid: #34483a;
+    --map-land-start: #2a3e2c;
+    --map-land-end: #405d36;
+    --map-outline: #829c68;
+    --map-label: #dae7c5;
+    --map-context: #1c2a21;
+    --map-context-border: #314534;
+    --map-river: #709caf;
+    --map-glow: #aacb72;
+    --map-marker-border: #1c2a21;
+  }
+  * {
+    @apply border-border;
+    box-sizing: border-box;
+  }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 6rem;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+    margin: 0;
+    font-family: "Manrope Variable", "Segoe UI", system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  html[lang="ur"] body {
+    font-family: "Noto Nastaliq Urdu", "Urdu Typesetting", "Noto Naskh Arabic", Tahoma, serif;
+    line-height: 1.9;
+  }
+  html[lang="ur"] h1,
+  html[lang="ur"] h2,
+  html[lang="ur"] h3 {
+    letter-spacing: 0;
+    line-height: 1.8;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  button {
+    font: inherit;
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+  a,
+  button {
+    transition:
+      background-color 0.18s,
+      color 0.18s,
+      border-color 0.18s,
+      box-shadow 0.18s,
+      transform 0.18s;
+  }
+  :focus-visible {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.2);
+  }
+  .font-display {
+    font-family: inherit;
+  }
+  .font-mono {
+    font-family: "Cascadia Code", ui-monospace, monospace;
+  }
+  .stat-number {
+    font-family: "Manrope Variable", system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.055em;
+  }
+  .font-urdu {
+    font-family: "Noto Nastaliq Urdu", "Urdu Typesetting", Tahoma, serif;
+  }
+}

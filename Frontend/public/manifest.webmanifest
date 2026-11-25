@@ -1,0 +1,36 @@
+{
+  "name": "ResQ — Crisis Intelligence for Pakistan",
+  "short_name": "ResQ",
+  "description": "Verified local crisis alerts, safe routes, shelters and SOS in English and Urdu.",
+  "id": "/",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#11251e",
+  "theme_color": "#11251e",
+  "lang": "en",
+  "dir": "auto",
+  "categories": ["news", "utilities", "navigation"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Find shelter",
+      "url": "/shelters",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Community Q&A",
+      "url": "/qa",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
