@@ -1,332 +1,551 @@
-import React from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Search, Shield } from "lucide-react";
-import ThemeToggle from "@/components/ThemeToggle";
-import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
-import VoiceLanguageSettings from "@/components/molecules/VoiceLanguageSettings";
-import LiveCrisisFeed from "@/components/organisms/LiveCrisisFeed";
-import AITrustPanel from "@/components/organisms/AITrustPanel";
-import InteractiveMap from "@/components/organisms/InteractiveMap";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import {
+  AlertTriangle,
+  CheckCheck,
+  ChevronRight,
+  ClipboardPlus,
+  CloudOff,
+  Layers,
+  LayoutDashboard,
+  LocateFixed,
+  MapPin,
+  Radio,
+  RefreshCw,
+  Route,
+  Search,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
+import AppShell from "@/components/layout/AppShell";
+import PageIntro from "@/components/layout/PageIntro";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import CommunityReporting from "@/components/organisms/CommunityReporting";
-import SafeRouteSidebar from "@/components/organisms/SafeRouteSidebar";
-import CrisisMapRoutes from "@/components/organisms/CrisisMapRoutes";
-import VoiceAlertWaveform from "@/components/organisms/VoiceAlertWaveform";
-import QuickStats from "@/components/organisms/QuickStats";
-import { Link } from "react-router-dom";
-import { useAuth } from "@/contexts/AuthContext";
-import { Button } from "@/components/ui/button";
+import AITrustPanel from "@/components/organisms/AITrustPanel";
+import VoicePlayback from "@/components/organisms/VoicePlayback";
+import CommunityChat from "@/components/organisms/CommunityChat";
+import OfficialAdvisories from "@/components/organisms/OfficialAdvisories";
+import MapPreview from "@/components/organisms/MapPreview";
+import SafeRoutePlanner, { type RoutePick } from "@/components/organisms/SafeRoutePlanner";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useTranslation } from "@/contexts/LanguageContext";
+import { useCrisisFeed } from "@/hooks/use-crisis-feed";
+import { demoCrises } from "@/data/demo";
+import { api } from "@/lib/api";
+import {
+  shelterSchema,
+  type Category,
+  type Crisis,
+  type Verification,
+  type SafeRouteFound,
+  type RouteCoordinate,
+} from "@/lib/contracts";
 
-import { toast } from "sonner";
-import { AlertOctagon, Phone, UserCheck, X, ShieldAlert } from "lucide-react";
+const InteractiveMap = lazy(() => import("@/components/organisms/InteractiveMap"));
+const categories = ["all", "floods", "earthquakes", "security"] as const;
+const priority = { critical: 0, high: 1, moderate: 2 };
+type DashboardSection = "overview" | "map" | "route" | "report";
 
-const DashboardContent: React.FC = () => {
-  const { t } = useTranslation();
-  const { user, isAuthenticated } = useAuth();
-  const [lastVerification, setLastVerification] = React.useState<any>(null);
-  
-  const [crises, setCrises] = React.useState<any[]>([]);
-  const [loadingCrises, setLoadingCrises] = React.useState(true);
-  
-  // SOS States
-  const [sosModalOpen, setSosModalOpen] = React.useState(false);
-  const [sosCountdown, setSosCountdown] = React.useState(5);
-  const sosIntervalRef = React.useRef<any>(null);
-
-  // Fetch live crisis reports from backend
-  const fetchCrises = async () => {
-    try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/verify/feed`);
-      if (res.ok) {
-        const data = await res.json();
-        setCrises(data);
-      }
-    } catch (err) {
-      console.error("Failed to fetch live feed:", err);
-    } finally {
-      setLoadingCrises(false);
-    }
-  };
-
-  React.useEffect(() => {
-    fetchCrises();
-  }, []);
-
-  // Sync state upvote/downvote to live backend
-  const handleVote = async (reportId: string, action: "upvote" | "downvote") => {
-    try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/verify/vote`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ report_id: reportId, action })
-      });
-      if (res.ok) {
-        const updatedReport = await res.json();
-        setCrises(prev => prev.map(c => c.id === reportId ? updatedReport : c));
-        toast.success(`Report verified: Trust score updated to ${updatedReport.trustScore}%`, {
-          className: "glass-card border-safety/20"
-        });
-        return true;
-      }
-    } catch (err) {
-      console.error("Error casting vote:", err);
-      toast.error("Failed to cast vote. Try again.");
-    }
-    return false;
-  };
-
-  // SOS handler
-  const triggerSOSSignal = async () => {
-    try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
-      const res = await fetch(`${apiUrl}/verify/sos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          latitude: 33.6844,
-          longitude: 73.0479,
-          user_name: user?.name || "Aam Shehri (Citizen)",
-          phone: user?.email || "Emergency Contact"
-        })
-      });
-      if (res.ok) {
-        toast.error("🚨 SOS TRIGGERED!", {
-          description: "Emergency signals broadcasted to Rescue 1122 and all nearby ResQ Volunteers.",
-          duration: 8000,
-        });
-      }
-    } catch (err) {
-      console.error("SOS trigger error:", err);
-    }
-  };
-
-  const startSOSCountdown = () => {
-    setSosCountdown(5);
-    setSosModalOpen(true);
-    
-    if (sosIntervalRef.current) clearInterval(sosIntervalRef.current);
-    
-    sosIntervalRef.current = setInterval(() => {
-      setSosCountdown(prev => {
-        if (prev <= 1) {
-          clearInterval(sosIntervalRef.current);
-          setSosModalOpen(false);
-          triggerSOSSignal();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  };
-
-  const cancelSOS = () => {
-    if (sosIntervalRef.current) {
-      clearInterval(sosIntervalRef.current);
-    }
-    setSosModalOpen(false);
-    toast.info("SOS countdown cancelled.");
-  };
-
-  React.useEffect(() => {
-    return () => {
-      if (sosIntervalRef.current) clearInterval(sosIntervalRef.current);
-    };
-  }, []);
-
-  const isVerifiedVolunteer = isAuthenticated && user?.role === "volunteer" && user?.verificationStatus === "verified";
-
-  return (
-    <div className="relative min-h-screen bg-background overflow-hidden">
-      {/* Dynamic Background Elements */}
-      <div className="absolute top-0 left-1/4 w-[500px] h-[500px] bg-primary/5 rounded-full blur-[120px] -z-10 animate-pulse" />
-      <div className="absolute bottom-0 right-1/4 w-[600px] h-[600px] bg-secondary/5 rounded-full blur-[150px] -z-10" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-full h-full bg-[radial-gradient(circle_at_center,rgba(var(--primary-rgb),0.03)_0%,transparent_70%)] -z-10" />
-
-      {/* header remains same */}
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-xl">
-        {/* Header content */}
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between px-4 lg:px-6">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary shadow-[0_0_20px_rgba(var(--primary-rgb),0.3)]">
-              <Shield className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <span className="font-display text-xl font-bold text-foreground tracking-tight">{t("appName")}</span>
-          </Link>
-
-          <div className="hidden md:flex flex-1 max-w-md mx-8">
-            <div className="flex w-full items-center gap-2 rounded-2xl border border-white/5 bg-white/5 px-4 py-2.5 focus-within:border-primary/30 transition-all">
-              <Search className="h-4 w-4 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder={t("search")}
-                className="flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            {/* Glowing SOS Button for Citizens */}
-            {(!isAuthenticated || user?.role === "citizen") && (
-              <button
-                onClick={startSOSCountdown}
-                className="relative inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs font-black bg-destructive text-destructive-foreground hover:bg-destructive/95 transition-all shadow-[0_0_15px_rgba(239,68,68,0.5)] animate-pulse"
-              >
-                <ShieldAlert className="h-3.5 w-3.5 mr-1" />
-                SOS EMERGENCY
-              </button>
-            )}
-
-            {/* Volunteer Badge */}
-            {isVerifiedVolunteer && (
-              <div className="inline-flex items-center gap-1 rounded-full border border-safety/20 bg-safety/10 px-2.5 py-1 text-[10px] font-bold text-safety tracking-wide shadow-sm">
-                <UserCheck className="h-3 w-3" />
-                VERIFIED VOLUNTEER
-              </div>
-            )}
-
-            <div className="hidden sm:flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-              <Link to="/shelters" className="rounded-lg px-3 py-2 hover:bg-white/5 hover:text-foreground transition-all">Shelters</Link>
-              <Link to="/qa" className="rounded-lg px-3 py-2 hover:bg-white/5 hover:text-foreground transition-all">Q&A</Link>
-            </div>
-            <div className="h-6 w-px bg-white/10 mx-1 hidden sm:block" />
-            <ThemeToggle />
-            <VoiceLanguageSettings />
-            {isAuthenticated ? (
-              <Link to="/profile">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-primary/10 border border-primary/20 text-xs font-black text-primary shadow-lg shadow-primary/10">
-                  {user?.name?.[0] || "U"}
-                </div>
-              </Link>
-            ) : (
-              <Link to="/signin">
-                <Button size="sm" variant="outline" className="text-xs rounded-xl border-white/10">Sign In</Button>
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
-
-      {/* Bento Grid Dashboard */}
-      <main className="mx-auto max-w-[1600px] p-4 lg:p-6 relative z-10">
-        <div className="grid gap-4 lg:gap-6">
-          <div className="grid gap-4 md:grid-cols-3 lg:gap-6">
-            <div className="md:col-span-2 min-h-[400px]">
-              <LiveCrisisFeed 
-                crises={crises} 
-                loading={loadingCrises} 
-                onVote={handleVote} 
-                isVolunteer={isVerifiedVolunteer} 
-              />
-            </div>
-            <div className="min-h-[400px]">
-              <AITrustPanel 
-                score={lastVerification?.ai_trust_rating} 
-                tier={lastVerification?.tier}
-                analysis={lastVerification?.analysis}
-                recommendation={lastVerification?.recommendation}
-              />
-            </div>
-          </div>
-
-          {/* Crisis Map & Safe Routes — full width */}
-          <div className="min-h-[420px]">
-            <CrisisMapRoutes />
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-2 lg:gap-6">
-            <div className="min-h-[350px]">
-              <ErrorBoundary>
-                <InteractiveMap />
-              </ErrorBoundary>
-            </div>
-            <div className="min-h-[350px]">
-              <CommunityReporting 
-                onVerification={(res, newReport) => {
-                  setLastVerification(res);
-                  if (newReport) {
-                    setCrises(prev => [newReport, ...prev]);
-                  }
-                }} 
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-3 lg:gap-6">
-            <div className="min-h-[300px]">
-              <SafeRouteSidebar />
-            </div>
-            <div className="min-h-[300px]">
-              <VoiceAlertWaveform />
-            </div>
-            <div className="min-h-[300px]">
-              <QuickStats />
-            </div>
-          </div>
-        </div>
-      </main>
-
-      {/* Premium Glassmorphic SOS Countdown Overlay */}
-      <AnimatePresence>
-        {sosModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/60 backdrop-blur-md"
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="relative w-full max-w-md overflow-hidden rounded-3xl border border-destructive/20 bg-card p-8 text-center shadow-2xl"
-            >
-              {/* Radar Pulsing Circle */}
-              <div className="relative mx-auto mb-6 flex h-24 w-24 items-center justify-center rounded-full bg-destructive/10">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive/15 opacity-75" />
-                <span className="absolute inline-flex h-20 w-20 animate-pulse rounded-full bg-destructive/20" />
-                <AlertOctagon className="relative h-12 w-12 text-destructive" />
-              </div>
-
-              <h2 className="mb-2 font-display text-2xl font-black text-destructive tracking-wide uppercase">
-                EMERGENCY SOS INITIATED
-              </h2>
-              <p className="mb-6 text-sm text-muted-foreground">
-                Broadcasting your emergency location to nearby rescue services and volunteers in...
-              </p>
-
-              <div className="mx-auto mb-8 flex h-20 w-20 items-center justify-center rounded-full border border-destructive/20 bg-destructive/5 font-display text-4xl font-black text-destructive">
-                {sosCountdown}
-              </div>
-
-              <div className="flex gap-4">
-                <button
-                  onClick={cancelSOS}
-                  className="flex-1 rounded-2xl border border-white/10 bg-white/5 py-3 text-sm font-bold text-foreground hover:bg-white/10 transition-all"
-                >
-                  Cancel SOS
-                </button>
-                <a
-                  href="tel:1122"
-                  className="flex-1 flex items-center justify-center gap-1.5 rounded-2xl bg-destructive py-3 text-sm font-bold text-destructive-foreground hover:bg-destructive/90 transition-all"
-                >
-                  <Phone className="h-4 w-4" />
-                  Call 1122
-                </a>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+export default function Dashboard({ section = "overview" }: { section?: DashboardSection }) {
+  const { t, isUrdu, language } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const demo = params.get("demo") === "true";
+  const feed = useCrisisFeed();
+  const client = useQueryClient();
+  const [category, setCategory] = useState<Category | "all">("all");
+  const [search, setSearch] = useState("");
+  const [mapLoaded, setMapLoaded] = useState(section === "map" || section === "route");
+  const [selected, setSelected] = useState<Crisis>();
+  const [details, setDetails] = useState<Crisis>();
+  const [analysis, setAnalysis] = useState<Verification>();
+  const [safeRoute, setSafeRoute] = useState<SafeRouteFound>();
+  const [routePick, setRoutePick] = useState<RoutePick>(null);
+  const [routeCoverage, setRouteCoverage] = useState<[number, number, number, number]>();
+  const [pickedRoutePoint, setPickedRoutePoint] = useState<{
+    point: Exclude<RoutePick, null>;
+    coordinate: RouteCoordinate;
+  }>();
+  const shelters = useQuery({
+    queryKey: ["shelters"],
+    queryFn: ({ signal }) => api("/verify/shelters", z.array(shelterSchema), { signal }),
+    staleTime: 60000,
+    retry: 1,
+    enabled: section === "overview",
+  });
+  useEffect(() => {
+    if (section === "map" || section === "route") setMapLoaded(true);
+  }, [section]);
+  useEffect(() => {
+    if (section === "route") return;
+    setSafeRoute(undefined);
+    setRouteCoverage(undefined);
+    setRoutePick(null);
+    setPickedRoutePoint(undefined);
+  }, [section]);
+  const crises = useMemo(() => (demo ? demoCrises : feed.data || []), [demo, feed.data]);
+  const filtered = useMemo(
+    () =>
+      crises
+        .filter(
+          (item) =>
+            (category === "all" || item.category === category) &&
+            `${item.title} ${item.titleUr} ${item.location} ${item.locationUr}`
+              .toLocaleLowerCase()
+              .includes(search.trim().toLocaleLowerCase()),
+        )
+        .sort(
+          (a, b) =>
+            priority[a.severity] - priority[b.severity] ||
+            Date.parse(b.createdAt) - Date.parse(a.createdAt),
+        ),
+    [crises, category, search],
   );
-};
-
-const Dashboard: React.FC = () => (
-  <LanguageProvider>
-    <DashboardContent />
-  </LanguageProvider>
-);
-
-export default Dashboard;
+  const status = demo ? "demo" : feed.connection;
+  const date = new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-PK", {
+    dateStyle: "medium",
+    timeZone: "Asia/Karachi",
+  }).format(new Date());
+  const changeDemo = () => {
+    setParams(demo ? {} : { demo: "true" });
+    setSelected(undefined);
+    setDetails(undefined);
+  };
+  const metrics = [
+    { icon: Radio, label: t("activeCrises"), value: crises.length, tone: "emerald" },
+    {
+      icon: AlertTriangle,
+      label: t("critical"),
+      value: crises.filter((item) => item.severity === "critical").length,
+      tone: "red",
+    },
+    {
+      icon: CheckCheck,
+      label: t("verifiedReports"),
+      value: crises.filter((item) => item.verified).length,
+      tone: "blue",
+    },
+    {
+      icon: MapPin,
+      label: t("sheltersOpen"),
+      value: demo
+        ? "—"
+        : shelters.data
+          ? shelters.data.filter((item) => item.occupancy < item.capacity).length
+          : "—",
+      tone: "amber",
+    },
+  ];
+  const sectionItems = [
+    {
+      id: "overview",
+      path: "/dashboard",
+      icon: LayoutDashboard,
+      label: t("dashboard"),
+      note: t("overviewSectionNote"),
+    },
+    {
+      id: "map",
+      path: "/dashboard/map",
+      icon: Layers,
+      label: t("safetyMap"),
+      note: t("mapSectionNote"),
+    },
+    {
+      id: "route",
+      path: "/dashboard/route",
+      icon: Route,
+      label: t("safeRoutes"),
+      note: t("routeSectionNote"),
+    },
+    {
+      id: "report",
+      path: "/dashboard/report",
+      icon: ClipboardPlus,
+      label: t("communityReporting"),
+      note: t("reportSectionNote"),
+    },
+  ] as const;
+  const sectionPage = sectionItems.find((item) => item.id === section) ?? sectionItems[0];
+  const quickAction =
+    section === "overview"
+      ? sectionItems[3]
+      : section === "map"
+        ? sectionItems[2]
+        : sectionItems[0];
+  const sectionHref = (path: string) => `${path}${demo ? "?demo=true" : ""}`;
+  return (
+    <AppShell>
+      <PageIntro
+        eyebrow={
+          <>
+            {t("nationwide")} <span aria-hidden="true">/</span> {date}
+          </>
+        }
+        title={section === "overview" ? t("overviewTitle") : sectionPage.label}
+        description={section === "overview" ? t("overviewSubtitle") : sectionPage.note}
+        icon={sectionPage.icon}
+        action={
+          <Link className="action primary" to={sectionHref(quickAction.path)}>
+            <quickAction.icon size={18} />
+            {quickAction.label}
+          </Link>
+        }
+      >
+        <div
+          className={`connection-strip ${demo ? "sample-strip" : feed.isError || status === "offline" ? "disconnected" : ""}`}
+          role="status"
+        >
+          <span className="connection-label">
+            {status === "offline" ? (
+              <CloudOff size={16} />
+            ) : (
+              <span className={`connection-dot ${status === "live" ? "connected" : ""}`} />
+            )}
+            {t(status)}
+          </span>
+          <span className="connection-description">
+            {demo
+              ? t("demoNotice")
+              : feed.isError || status === "offline"
+                ? feed.data?.length
+                  ? t("offlineSaved").replace(
+                      "{time}",
+                      new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-PK", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: "Asia/Karachi",
+                      }).format(feed.dataUpdatedAt),
+                    )
+                  : t("feedError")
+                : `${t("lastUpdated")}: ${feed.dataUpdatedAt ? new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-PK", { timeStyle: "short", timeZone: "Asia/Karachi" }).format(feed.dataUpdatedAt) : "—"}`}
+          </span>
+          <button className="text-action" onClick={changeDemo}>
+            {demo ? t("exitDemo") : t("showDemo")}
+          </button>
+        </div>
+      </PageIntro>
+      <nav className="dashboard-sections" aria-label={t("dashboardSections")}>
+        {sectionItems.map(({ id, path, icon: Icon, label, note }) => (
+          <Link
+            key={id}
+            to={sectionHref(path)}
+            className={`dashboard-section ${section === id ? "active" : ""}`}
+            aria-current={section === id ? "page" : undefined}
+          >
+            <span className="dashboard-section-icon">
+              <Icon size={21} />
+            </span>
+            <span className="dashboard-section-copy">
+              <strong>{label}</strong>
+              <small>{note}</small>
+            </span>
+            <ChevronRight size={17} className="dashboard-section-arrow rtl:rotate-180" />
+          </Link>
+        ))}
+      </nav>
+      {section === "overview" && (
+        <div className="metrics-grid" aria-label={t("quickStats")}>
+          {metrics.map(({ icon: Icon, label, value, tone }) => (
+            <div className={`metric metric-${tone}`} key={label}>
+              <div className="metric-top">
+                <span className={`metric-icon ${tone}`}>
+                  <Icon size={20} />
+                </span>
+                <span className="metric-label">{label}</span>
+              </div>
+              <div className="metric-value-row">
+                <strong className="stat-number">{!demo && feed.isPending ? "—" : value}</strong>
+                <span className={`metric-signal ${tone}`} aria-hidden="true">
+                  <Icon size={44} strokeWidth={1} />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {!demo && section !== "report" && <OfficialAdvisories />}
+      {section !== "report" && (
+        <p className="field-note">{demo ? t("demoNotice") : t("feedScope")}</p>
+      )}
+      {!demo && crises.some((crisis) => crisis.source === "demo") && (
+        <p className="notice warning" role="status">
+          {t("liveSimulationNotice")}
+        </p>
+      )}
+      {section !== "report" && (
+        <div className="situation-grid single">
+          {(section === "map" || section === "route") && (
+            <section className="panel map-panel">
+              <div className="panel-heading">
+                <span className="section-icon">
+                  <Layers size={19} />
+                </span>
+                <h2>{t("safetyMap")}</h2>
+                <span className="subtle-badge">{t("pakistan")}</span>
+              </div>
+              <ErrorBoundary
+                fallback={
+                  <div className="empty-state">
+                    <p>{t("mapUnavailable")}</p>
+                  </div>
+                }
+              >
+                <Suspense
+                  fallback={
+                    <div className="map-skeleton shimmer" role="status">
+                      {t("mapLoading")}
+                    </div>
+                  }
+                >
+                  {mapLoaded || (!demo && crises.some((crisis) => crisis.source === "demo")) ? (
+                    <InteractiveMap
+                      safeRoute={safeRoute}
+                      coverageBounds={routeCoverage}
+                      picking={routePick}
+                      onPick={(coordinate) => {
+                        if (routePick) setPickedRoutePoint({ point: routePick, coordinate });
+                        setRoutePick(null);
+                      }}
+                      crises={filtered}
+                      selected={selected}
+                      onSelect={(crisis) => {
+                        setSelected(crisis);
+                        setDetails(crisis);
+                      }}
+                    />
+                  ) : (
+                    <div className="map-preview-container">
+                      <MapPreview crises={demo ? filtered : []} />
+                      <button className="action map-load-button" onClick={() => setMapLoaded(true)}>
+                        <LocateFixed size={17} />
+                        {t("loadMap")}
+                      </button>
+                    </div>
+                  )}
+                </Suspense>
+              </ErrorBoundary>
+              <div className="map-footer">
+                <div className="map-legend">
+                  <span>
+                    <i className="legend-marker critical" />
+                    {t("critical")}
+                  </span>
+                  <span>
+                    <i className="legend-marker high" />
+                    {t("high")}
+                  </span>
+                  <span>
+                    <i className="legend-marker moderate" />
+                    {t("moderate")}
+                  </span>
+                </div>
+                <p>{t("mapHint")}</p>
+              </div>
+              {section === "route" && (
+                <SafeRoutePlanner
+                  onCoverage={setRouteCoverage}
+                  onRoute={setSafeRoute}
+                  onPick={setRoutePick}
+                  onLoadMap={() => setMapLoaded(true)}
+                  picked={pickedRoutePoint}
+                  reportEpoch={feed.dataUpdatedAt}
+                  readOnly={demo}
+                />
+              )}
+            </section>
+          )}
+          {section === "overview" && (
+            <section className="panel feed-panel" aria-labelledby="feed-heading">
+              <div className="panel-heading">
+                <span className="section-icon">
+                  <Radio size={19} />
+                </span>
+                <h2 id="feed-heading">{t("liveFeed")}</h2>
+                <span className="count-badge">{filtered.length}</span>
+                <button
+                  className="icon-action"
+                  aria-label={t("refresh")}
+                  disabled={feed.isFetching || demo}
+                  onClick={() => void feed.refetch()}
+                >
+                  <RefreshCw size={16} className={feed.isFetching ? "animate-spin" : ""} />
+                </button>
+              </div>
+              <div className="feed-search">
+                <Search size={17} />
+                <input
+                  aria-label={t("search")}
+                  placeholder={t("search")}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <div className="category-filters" role="group" aria-label={t("category")}>
+                {categories.map((item) => (
+                  <button
+                    key={item}
+                    aria-pressed={category === item}
+                    onClick={() => setCategory(item)}
+                  >
+                    {t(item)}
+                  </button>
+                ))}
+              </div>
+              <div className="feed-list" aria-busy={!demo && feed.isPending}>
+                {!demo && feed.isPending ? (
+                  <div className="feed-skeletons" role="status" aria-label={t("connecting")}>
+                    {[0, 1, 2].map((i) => (
+                      <div className="feed-skeleton shimmer" key={i} />
+                    ))}
+                  </div>
+                ) : filtered.length ? (
+                  filtered.map((crisis) => (
+                    <button
+                      className={`incident-row ${crisis.severity} ${selected?.id === crisis.id ? "selected" : ""}`}
+                      key={crisis.id}
+                      onClick={() => {
+                        setSelected(crisis);
+                        setDetails(crisis);
+                      }}
+                    >
+                      <div className="incident-meta">
+                        <span className={`status-badge ${crisis.severity}`}>
+                          {t(crisis.severity)}
+                        </span>
+                        <span>
+                          {crisis.source === "demo"
+                            ? t("sample")
+                            : new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-PK", {
+                                month: "short",
+                                day: "numeric",
+                                timeZone: "Asia/Karachi",
+                              }).format(new Date(crisis.createdAt))}
+                        </span>
+                      </div>
+                      <h3>{isUrdu ? crisis.titleUr : crisis.title}</h3>
+                      <p>
+                        <MapPin size={13} />
+                        {isUrdu ? crisis.locationUr : crisis.location}
+                      </p>
+                      <div className="incident-bottom">
+                        <span>
+                          <ShieldCheck size={14} />
+                          {crisis.source === "demo" ? t("sample") : t("verified")}
+                        </span>
+                        <span className="incident-score">
+                          {crisis.trustScore}
+                          <small>/100</small>
+                          <ChevronRight size={15} className="rtl:rotate-180" />
+                        </span>
+                      </div>
+                    </button>
+                  ))
+                ) : (
+                  <div className="empty-state">
+                    <ShieldCheck size={32} strokeWidth={1.3} />
+                    <h3>{search || category !== "all" ? t("noResults") : t("noAlerts")}</h3>
+                    <p>{t("noAlertsNote")}</p>
+                    {search || category !== "all" ? (
+                      <button
+                        className="text-action"
+                        onClick={() => {
+                          setCategory("all");
+                          setSearch("");
+                        }}
+                      >
+                        {t("resetFilters")}
+                      </button>
+                    ) : feed.isError ? (
+                      <button className="action secondary" onClick={() => void feed.refetch()}>
+                        {t("retry")}
+                      </button>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+      {section === "overview" && (
+        <>
+          <CommunityChat crises={crises} selected={selected} readOnly={demo} />
+          <VoicePlayback crisis={selected || crises[0]} />
+        </>
+      )}
+      {section === "route" && (
+        <div className="route-notice">
+          <SlidersHorizontal size={18} />
+          <strong>{t("safeRoutes")}</strong>
+          <span>{t("routeNotice")}</span>
+        </div>
+      )}
+      {section === "report" && (
+        <>
+          <div className="tools-heading">
+            <div>
+              <p className="eyebrow">{t("platformLabel")}</p>
+              <h2>{t("operationalTools")}</h2>
+            </div>
+            <p>{t("toolsSubtitle")}</p>
+          </div>
+          <div className="tools-grid">
+            <CommunityReporting
+              readOnly={demo}
+              onVerification={(result) => {
+                setAnalysis(result);
+                void client.invalidateQueries({ queryKey: ["review"] });
+              }}
+            />
+            <div className="tools-sidebar">
+              <AITrustPanel result={analysis} />
+            </div>
+          </div>
+        </>
+      )}
+      <Dialog
+        open={!!details}
+        onOpenChange={(open) => {
+          if (!open) setDetails(undefined);
+        }}
+      >
+        <DialogContent dir={isUrdu ? "rtl" : "ltr"}>
+          {details && (
+            <>
+              <DialogHeader>
+                <span className={`status-badge ${details.severity}`}>{t(details.severity)}</span>
+                <DialogTitle>{isUrdu ? details.titleUr : details.title}</DialogTitle>
+                <DialogDescription>
+                  {isUrdu ? details.locationUr : details.location}
+                </DialogDescription>
+              </DialogHeader>
+              <p>{details.description}</p>
+              <p className="field-note">{t("analysisNote")}</p>
+              <span className="subtle-badge">
+                {details.source === "demo" ? t("sample") : t("verified")}
+              </span>
+              <Link
+                className="action secondary"
+                to={sectionHref("/dashboard/map")}
+                onClick={() => {
+                  setMapLoaded(true);
+                  setDetails(undefined);
+                }}
+              >
+                {t("safetyMap")}
+              </Link>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </AppShell>
+  );
+}

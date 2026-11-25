@@ -1,397 +1,372 @@
-import React, { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { 
-  FileText, 
-  Mic, 
-  ImageIcon, 
-  Send, 
-  Loader2, 
-  Languages, 
-  MapPin, 
-  Sparkles,
-  Zap,
-  Info,
-  Radio
-} from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
+import { ClipboardPlus, ImagePlus, LocateFixed, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { api } from "@/lib/api";
+import {
+  reportInputSchema,
+  reportResponseSchema,
+  mediaViewSchema,
+  type Crisis,
+  type Verification,
+} from "@/lib/contracts";
+import { locate } from "@/lib/geolocation";
+import VoiceMemoRecorder from "./VoiceMemoRecorder";
 
-type ReportMode = "text" | "voice" | "image";
+type Evidence = { id: string; file: File; language?: "en" | "ur" };
+const newEvidence = (file: File, language?: "en" | "ur"): Evidence => ({
+  id: crypto.randomUUID(),
+  file,
+  language,
+});
 
-interface CommunityReportingProps {
-  onVerification?: (result: any, newReport?: any) => void;
+interface Props {
+  onVerification?: (result: Verification, report: Crisis) => void;
+  readOnly?: boolean;
 }
-
-const CommunityReporting: React.FC<CommunityReportingProps> = ({ onVerification }) => {
-  const { t } = useTranslation();
-  const { user, isAuthenticated } = useAuth();
-  const [mode, setMode] = useState<ReportMode>("text");
-  const [isBilingual, setIsBilingual] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [highPriority, setHighPriority] = useState(false);
-  
-  // Form State
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [descriptionUr, setDescriptionUr] = useState("");
-  const [location, setLocation] = useState("");
-  const [category, setCategory] = useState("flood");
-
-  const isVerifiedVolunteer = isAuthenticated && user?.role === "volunteer" && user?.verificationStatus === "verified";
-
-  const handleSubmit = async () => {
-    if (!title || !description || !location) {
-      toast.error("Required fields missing", {
-        description: "Please provide a title, description, and location.",
-        className: "glass-card border-alert/20",
-      });
-      return;
-    }
-
-    setLoading(true);
+export default function CommunityReporting({ onVerification, readOnly = false }: Props) {
+  const { t, isUrdu } = useTranslation();
+  const { isAuthenticated, isApproved } = useAuth();
+  const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [bilingual, setBilingual] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState(false);
+  const [coordinates, setCoordinates] = useState({ latitude: "", longitude: "" });
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [submittedReportId, setSubmittedReportId] = useState<string | null>(null);
+  const [recorderKey, setRecorderKey] = useState(0);
+  const [recordingLanguages, setRecordingLanguages] = useState<Set<"en" | "ur">>(() => new Set());
+  const uploaded = useRef(new Set<string>());
+  const pending = useRef(false);
+  const getLocation = async () => {
+    setLocating(true);
+    setError("");
     try {
-      const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:8000";
-      // Send high priority trust score of 98 for volunteers, or default 70 for standard citizens
-      const reporterScore = highPriority ? 98 : 70;
-      
-      const response = await fetch(`${apiUrl}/verify/report`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description,
-          description_ur: isBilingual ? descriptionUr : null,
-          category,
-          location,
-          reporter_trust_score: reporterScore,
-        }),
+      const coords = await locate();
+      setCoordinates({
+        latitude: coords.latitude.toFixed(6),
+        longitude: coords.longitude.toFixed(6),
       });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.detail || "Verification service failed");
-      }
-
-      const result = await response.json();
-      const verification = result.verification;
-      const newReport = result.new_report;
-
-      localStorage.setItem("last_ai_trust_rating", verification.ai_trust_rating.toString());
-      
-      if (highPriority) {
-        toast.success("📢 HIGH-PRIORITY BROADCAST COMPLETE", {
-          description: `Trust Rating: ${verification.ai_trust_rating}% - Incident immediately verified and broadcasted live!`,
-          icon: <Radio className="h-4 w-4 text-safety animate-pulse" />,
-        });
-      } else {
-        toast.success("AI Verification Complete", {
-          description: `Trust Rating: ${verification.ai_trust_rating}% - ${verification.tier}`,
-          icon: <Sparkles className="h-4 w-4 text-primary" />,
-        });
-      }
-      
-      if (onVerification) onVerification(verification, newReport);
-      
-      // Clear form on success
-      setTitle("");
-      setDescription("");
-      setDescriptionUr("");
-      setLocation("");
-    } catch (error: any) {
-      console.error(error);
-      toast.error("System Error", {
-        description: error.message || "Failed to process verification",
-      });
+    } catch {
+      setError(t("locationError"));
     } finally {
-      setLoading(false);
+      setLocating(false);
     }
   };
-
-  const modes: { key: ReportMode; icon: React.ReactNode; label: string }[] = [
-    { key: "text", icon: <FileText className="h-4 w-4" />, label: "Text" },
-    { key: "voice", icon: <Mic className="h-4 w-4" />, label: "Voice" },
-    { key: "image", icon: <ImageIcon className="h-4 w-4" />, label: "Image" },
-  ];
-
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending.current || readOnly || !isApproved || recordingLanguages.size) return;
+    const form = event.currentTarget;
+    const result = submittedReportId
+      ? null
+      : reportInputSchema.safeParse({
+          ...Object.fromEntries(new FormData(form)),
+          latitude: coordinates.latitude ? Number(coordinates.latitude) : NaN,
+          longitude: coordinates.longitude ? Number(coordinates.longitude) : NaN,
+        });
+    if (result && !result.success) {
+      setError(t("invalidReport"));
+      return;
+    }
+    pending.current = true;
+    setBusy(true);
+    setError("");
+    setSuccess(false);
+    try {
+      let reportId = submittedReportId;
+      if (!reportId && result?.success) {
+        const response = await api("/verify/report", reportResponseSchema, {
+          method: "POST",
+          body: JSON.stringify(result.data),
+        });
+        reportId = response.new_report.id;
+        setSubmittedReportId(reportId);
+        onVerification?.(response.verification, response.new_report);
+      }
+      if (!reportId) throw new Error(t("requestFailed"));
+      for (const item of evidence) {
+        if (uploaded.current.has(item.id)) continue;
+        const body = new FormData();
+        body.append("file", item.file);
+        if (item.language) body.append("language", item.language);
+        try {
+          await api(`/verify/report/${reportId}/media`, mediaViewSchema, {
+            method: "POST",
+            body,
+          });
+          uploaded.current.add(item.id);
+        } catch {
+          setError(t("evidenceUploadFailed"));
+          return;
+        }
+      }
+      setSuccess(true);
+      form.reset();
+      setCoordinates({ latitude: "", longitude: "" });
+      setEvidence([]);
+      setSubmittedReportId(null);
+      uploaded.current.clear();
+      setRecorderKey((key) => key + 1);
+      setRecordingLanguages(new Set());
+    } catch (error: unknown) {
+      setError(
+        isUrdu ? t("requestFailed") : error instanceof Error ? error.message : t("requestFailed"),
+      );
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.98 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="glass-card group relative flex h-full flex-col overflow-hidden p-6 border-white/5"
-    >
-      {/* Dynamic Background Glows */}
-      <div className="absolute -right-20 -top-20 h-40 w-40 rounded-full bg-primary/10 blur-[80px] transition-all group-hover:bg-primary/20" />
-      <div className="absolute -left-20 -bottom-20 h-40 w-40 rounded-full bg-secondary/10 blur-[80px] transition-all group-hover:bg-secondary/20" />
-
-      <div className="relative z-10 flex items-center justify-between mb-6">
-        <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/20 text-primary">
-            <Zap className="h-4 w-4" />
-          </div>
-          <h2 className="text-xl font-bold tracking-tight text-foreground">{t("communityReporting")}</h2>
-        </div>
-        
-        <Button 
-          variant="outline" 
-          size="sm" 
-          onClick={() => setIsBilingual(!isBilingual)}
-          className={`h-9 gap-2 rounded-full px-4 border-white/10 transition-all ${
-            isBilingual 
-              ? "bg-primary/20 text-primary border-primary/30 shadow-[0_0_15px_rgba(var(--primary-rgb),0.2)]" 
-              : "bg-white/5 text-muted-foreground hover:bg-white/10"
-          }`}
-        >
-          <Languages className={`h-4 w-4 ${isBilingual ? "animate-pulse" : ""}`} />
-          <span className="text-xs font-semibold">{isBilingual ? "Bilingual: ON" : "Add Urdu"}</span>
-        </Button>
+    <section className="panel report-panel" id="report-incident" aria-labelledby="report-heading">
+      <div className="panel-heading">
+        <span className="section-icon">
+          <ClipboardPlus size={19} />
+        </span>
+        <h2 id="report-heading">{t("communityReporting")}</h2>
       </div>
-
-      {/* Mode Selector - Premium Pill Style */}
-      <div className="relative z-10 mb-6 flex gap-1 rounded-2xl bg-black/20 p-1.5 border border-white/5">
-        {modes.map((m) => (
+      <form onSubmit={(event) => void submit(event)} className="report-form">
+        <fieldset disabled={busy || !isApproved || readOnly || !!submittedReportId}>
+          <label htmlFor="incident-title">
+            {t("title")}
+            <input
+              id="incident-title"
+              name="title"
+              minLength={5}
+              maxLength={160}
+              placeholder={t("titlePlaceholder")}
+              required
+            />
+          </label>
+          <div className="form-grid">
+            <label htmlFor="category">
+              {t("category")}
+              <select id="category" name="category" defaultValue="floods">
+                <option value="floods">{t("floods")}</option>
+                <option value="earthquakes">{t("earthquakes")}</option>
+                <option value="security">{t("security")}</option>
+              </select>
+            </label>
+            <label htmlFor="severity">
+              {t("severity")}
+              <select id="severity" name="severity" defaultValue="moderate">
+                <option value="moderate">{t("moderate")}</option>
+                <option value="high">{t("high")}</option>
+                <option value="critical">{t("critical")}</option>
+              </select>
+            </label>
+          </div>
+          <label htmlFor="incident-location">
+            {t("location")}
+            <input
+              id="incident-location"
+              name="location"
+              minLength={2}
+              maxLength={200}
+              placeholder={t("enterLocation")}
+              required
+            />
+          </label>
+          <div className="form-grid">
+            <label htmlFor="latitude">
+              {t("latitude")}
+              <input
+                id="latitude"
+                type="number"
+                step="any"
+                min="23"
+                max="37.5"
+                dir="ltr"
+                value={coordinates.latitude}
+                onChange={(e) => setCoordinates((p) => ({ ...p, latitude: e.target.value }))}
+                required
+              />
+            </label>
+            <label htmlFor="longitude">
+              {t("longitude")}
+              <input
+                id="longitude"
+                type="number"
+                step="any"
+                min="60"
+                max="78"
+                dir="ltr"
+                value={coordinates.longitude}
+                onChange={(e) => setCoordinates((p) => ({ ...p, longitude: e.target.value }))}
+                required
+              />
+            </label>
+          </div>
           <button
-            key={m.key}
-            onClick={() => setMode(m.key)}
-            className={`relative flex flex-1 items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold transition-all duration-300 ${
-              mode === m.key
-                ? "text-primary-foreground"
-                : "text-muted-foreground hover:text-foreground hover:bg-white/5"
-            }`}
+            className="text-action"
+            type="button"
+            onClick={() => void getLocation()}
+            disabled={locating}
           >
-            {mode === m.key && (
-              <motion.div
-                layoutId="active-pill"
-                className="absolute inset-0 bg-primary shadow-lg shadow-primary/20 rounded-xl"
-                transition={{ type: "spring", bounce: 0.2, duration: 0.6 }}
-              />
-            )}
-            <span className="relative z-10">{m.icon}</span>
-            <span className="relative z-10 hidden sm:inline">{m.label}</span>
+            {locating ? <Loader2 size={16} className="animate-spin" /> : <LocateFixed size={16} />}
+            {locating ? t("locating") : t("useLocation")}
           </button>
-        ))}
-      </div>
-
-      {/* Main Content Area */}
-      <div className="relative z-10 flex-1 flex flex-col gap-5 overflow-hidden">
-        <AnimatePresence mode="wait">
-          {mode === "text" ? (
-            <motion.div
-              key="text-form"
-              initial={{ opacity: 0, x: -10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: 10 }}
-              className="flex flex-1 flex-col gap-4 overflow-y-auto pr-2 custom-scrollbar"
-            >
-              <div className="space-y-1.5">
-                <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground ml-1">Incident Title</label>
-                <Input
-                  placeholder="e.g., Flash flood near Ravi River"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="h-12 rounded-2xl border-white/5 bg-white/5 px-4 focus-visible:ring-primary/40 focus-visible:bg-white/10 transition-all text-sm"
-                />
-              </div>
-              
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground ml-1">Category</label>
-                  <div className="relative">
-                    <select 
-                      value={category}
-                      onChange={(e) => setCategory(e.target.value)}
-                      className="flex h-12 w-full rounded-2xl border border-white/5 bg-white/5 px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all appearance-none cursor-pointer"
-                    >
-                      <option value="flood">Flood</option>
-                      <option value="earthquake">Earthquake</option>
-                      <option value="protest">Protest</option>
-                      <option value="roadblock">Roadblock</option>
-                      <option value="fire">Fire Incident</option>
-                    </select>
-                    <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none opacity-50">
-                      <Zap className="h-3 w-3" />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground ml-1">Location</label>
-                  <div className="relative">
-                    <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      placeholder="City/Area"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      className="h-12 rounded-2xl border-white/5 bg-white/5 pl-11 pr-4 focus-visible:ring-primary/40 text-sm"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex-1 flex flex-col gap-4">
-                <div className="flex-1 min-h-[140px] relative group/desc">
-                  <label className="absolute left-4 top-2 text-[10px] uppercase font-bold tracking-wider text-primary/60 opacity-0 group-focus-within/desc:opacity-100 transition-opacity z-20">Description</label>
-                  <Textarea
-                    placeholder={isBilingual ? "Detailed report in English..." : t("enterDescription")}
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    className="h-full min-h-[140px] resize-none rounded-2xl border-white/5 bg-white/5 p-4 pt-4 text-sm leading-relaxed focus-visible:ring-primary/40"
-                  />
-                </div>
-
-                <AnimatePresence>
-                  {isBilingual && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="relative group/urdu"
-                    >
-                      <label className="absolute right-4 top-2 text-[10px] uppercase font-bold tracking-wider text-primary/60 opacity-0 group-focus-within/urdu:opacity-100 transition-opacity z-20">اردو تفصیل</label>
-                      <Textarea
-                        placeholder="صورتحال اردو میں بیان کریں..."
-                        dir="rtl"
-                        value={descriptionUr}
-                        onChange={(e) => setDescriptionUr(e.target.value)}
-                        className="min-h-[120px] resize-none rounded-2xl border-primary/10 bg-primary/5 p-4 text-sm font-urdu leading-loose focus-visible:ring-primary/40"
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </motion.div>
-          ) : mode === "voice" ? (
-            <motion.div
-              key="voice-mode"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="flex flex-1 flex-col items-center justify-center rounded-3xl bg-primary/5 border border-primary/10 p-8"
-            >
-              <div className="relative mb-12">
-                <motion.div
-                  animate={{ scale: [1, 1.2, 1] }}
-                  transition={{ repeat: Infinity, duration: 2 }}
-                  className="absolute inset-0 rounded-full bg-primary/20 blur-xl"
-                />
-                <div className="relative h-20 w-20 flex items-center justify-center rounded-full bg-primary shadow-lg shadow-primary/30">
-                  <Mic className="h-10 w-10 text-primary-foreground" />
-                </div>
-              </div>
-              <div className="flex items-end gap-1.5 h-12 mb-6">
-                {Array.from({ length: 16 }).map((_, i) => (
-                  <motion.div
-                    key={i}
-                    className="w-1.5 rounded-full bg-primary/40"
-                    animate={{ height: [10, Math.random() * 40 + 10, 10] }}
-                    transition={{
-                      repeat: Infinity,
-                      duration: 0.6 + Math.random() * 0.4,
-                      delay: i * 0.04,
-                    }}
-                  />
-                ))}
-              </div>
-              <p className="text-sm font-semibold text-primary animate-pulse">Recording Audio...</p>
-              <p className="text-xs text-muted-foreground mt-2">AI will transcribe and analyze sentiment</p>
-            </motion.div>
-          ) : (
-            <motion.div
-              key="image-mode"
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="flex flex-1 flex-col items-center justify-center rounded-3xl border-2 border-dashed border-white/10 bg-white/5 p-8 transition-all hover:bg-white/10 hover:border-primary/30"
-            >
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-secondary/50 mb-4">
-                <ImageIcon className="h-8 w-8 text-muted-foreground" />
-              </div>
-              <div className="text-center">
-                <p className="text-sm font-bold text-foreground">Visual Evidence</p>
-                <p className="text-xs text-muted-foreground mt-1 max-w-[200px]">
-                  Upload photos for AI-powered damage assessment & location verification
-                </p>
-              </div>
-              <Button variant="secondary" size="sm" className="mt-6 rounded-xl border-white/5">
-                Browse Files
-              </Button>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Actions */}
-      <div className="relative z-10 mt-8 space-y-4">
-        {isBilingual && (
-          <motion.div 
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-start gap-3 p-3 rounded-xl bg-primary/5 border border-primary/10"
-          >
-            <Info className="h-4 w-4 text-primary mt-0.5 shrink-0" />
-            <p className="text-[10px] text-muted-foreground font-medium leading-relaxed">
-              <span className="text-primary font-bold">Smart Analysis:</span> AI will compare English and Urdu versions for semantic consistency to boost the report trust score.
-            </p>
-          </motion.div>
-        )}
-        {isVerifiedVolunteer && (
-          <motion.div
-            initial={{ opacity: 0, y: 5 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex items-center justify-between p-3.5 rounded-2xl bg-safety/10 border border-safety/20 shadow-sm"
-          >
-            <div className="flex items-center gap-2">
-              <Radio className="h-4 w-4 text-safety animate-pulse" />
-              <div className="text-left">
-                <p className="text-xs font-bold text-safety">High-Priority Volunteer Broadcast</p>
-                <p className="text-[9px] text-muted-foreground">Skip verification queues and broadcast immediately</p>
-              </div>
-            </div>
-            <button
-              onClick={() => setHighPriority(!highPriority)}
-              className={`relative h-6 w-11 shrink-0 rounded-full p-0.5 transition-colors focus:outline-none ${
-                highPriority ? "bg-safety" : "bg-white/10 border border-white/5"
-              }`}
-            >
-              <motion.div
-                layout
-                className="h-5 w-5 rounded-full bg-white shadow-md"
-                animate={{ x: highPriority ? 18 : 0 }}
-                transition={{ type: "spring", stiffness: 500, damping: 30 }}
+          <label htmlFor="description">
+            {t("description")}
+            <textarea
+              id="description"
+              name="description"
+              minLength={20}
+              maxLength={5000}
+              rows={3}
+              placeholder={t("enterDescription")}
+              required
+            />
+          </label>
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={bilingual}
+              onChange={(e) => setBilingual(e.target.checked)}
+            />
+            {t("addUrdu")}
+          </label>
+          {bilingual && (
+            <label htmlFor="description-ur" lang="ur">
+              اردو تفصیل
+              <textarea
+                id="description-ur"
+                name="description_ur"
+                lang="ur"
+                dir="rtl"
+                maxLength={5000}
+                rows={3}
+                required
               />
-            </button>
-          </motion.div>
-        )}
-
-        <Button 
-          onClick={handleSubmit} 
-          disabled={loading}
-          className="group relative w-full h-14 rounded-2xl bg-primary hover:bg-primary/90 text-primary-foreground font-bold shadow-[0_10px_30px_rgba(var(--primary-rgb),0.2)] transition-all active:scale-[0.98] overflow-hidden"
-        >
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent -translate-x-full group-hover:animate-shimmer" />
-          
-          <div className="flex items-center justify-center gap-3">
-            {loading ? (
-              <>
-                <Loader2 className="h-5 w-5 animate-spin" />
-                <span className="tracking-wide">Analyzing Authenticity...</span>
-              </>
-            ) : (
-              <>
-                <span className="tracking-wide">{t("submitReport")}</span>
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/20 group-hover:translate-x-1 group-hover:-translate-y-1 transition-transform">
-                  <Send className="h-4 w-4" />
+            </label>
+          )}
+          <div className="report-evidence" aria-label={t("reportEvidence")}>
+            <strong>{t("reportEvidence")}</strong>
+            <p className="field-note">{t("evidenceNote")}</p>
+            <label htmlFor="report-media">
+              <ImagePlus size={17} />
+              {t("selectMedia")}
+              <input
+                id="report-media"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,video/webm,video/mp4"
+                multiple
+                onChange={(event) => {
+                  const files = Array.from(event.target.files || []).slice(0, 2);
+                  if (
+                    Array.from(event.target.files || []).length > 2 ||
+                    files.some(
+                      (file) =>
+                        ![
+                          "image/jpeg",
+                          "image/png",
+                          "image/webp",
+                          "video/webm",
+                          "video/mp4",
+                        ].includes(file.type) ||
+                        file.size > (file.type.startsWith("video/") ? 20_000_000 : 10_000_000),
+                    )
+                  ) {
+                    setError(t("mediaTooLarge"));
+                    event.target.value = "";
+                    return;
+                  }
+                  setError("");
+                  setEvidence((current) => [
+                    ...current.filter((item) => item.language),
+                    ...files.map((file) => newEvidence(file)),
+                  ]);
+                }}
+              />
+            </label>
+            {evidence
+              .filter((item) => !item.language)
+              .map((item) => (
+                <div className="evidence-file" key={item.id}>
+                  <span>{item.file.name}</span>
+                  <button
+                    type="button"
+                    className="icon-action"
+                    aria-label={t("removeRecording")}
+                    onClick={() =>
+                      setEvidence((current) => current.filter((entry) => entry.id !== item.id))
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
                 </div>
-              </>
-            )}
+              ))}
+            {(["en", "ur"] as const).map((language) => (
+              <VoiceMemoRecorder
+                key={`${language}-${recorderKey}`}
+                language={language}
+                disabled={
+                  busy ||
+                  !isApproved ||
+                  readOnly ||
+                  !!submittedReportId ||
+                  (recordingLanguages.size > 0 && !recordingLanguages.has(language))
+                }
+                file={evidence.find((item) => item.language === language)?.file}
+                onChange={(file) =>
+                  setEvidence((current) => [
+                    ...current.filter((item) => item.language !== language),
+                    ...(file ? [newEvidence(file, language)] : []),
+                  ])
+                }
+                onRecordingChange={(active) =>
+                  setRecordingLanguages((current) => {
+                    const next = new Set(current);
+                    if (active) next.add(language);
+                    else next.delete(language);
+                    return next;
+                  })
+                }
+              />
+            ))}
           </div>
-        </Button>
-      </div>
-    </motion.div>
+        </fieldset>
+        <p className="field-note">
+          <ShieldCheck size={17} />
+          {t("reportNote")}
+        </p>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        {success && (
+          <p className="notice success" role="status">
+            {t("reportSuccess")}
+          </p>
+        )}
+        {readOnly ? (
+          <p className="notice warning">{t("sampleActions")}</p>
+        ) : isAuthenticated && !isApproved ? (
+          <Link to="/account-approval" className="action primary">
+            {t("completeApproval")}
+          </Link>
+        ) : isAuthenticated ? (
+          <button
+            className="action primary w-full"
+            disabled={busy || recordingLanguages.size > 0}
+            type="submit"
+          >
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <ClipboardPlus size={18} />}
+            {busy ? t("submitting") : submittedReportId ? t("retryEvidence") : t("submitReport")}
+          </button>
+        ) : (
+          <Link
+            to="/signin"
+            state={{ from: "/dashboard/report#report-incident" }}
+            className="action primary"
+          >
+            {t("signInReport")}
+          </Link>
+        )}
+      </form>
+    </section>
   );
-};
-
-export default CommunityReporting;
+}

@@ -1,0 +1,3 @@
+# Operational tooling only; the API uses Supabase HTTPS REST at runtime.
+-r requirements.txt
+psycopg[binary]>=3.2,<4

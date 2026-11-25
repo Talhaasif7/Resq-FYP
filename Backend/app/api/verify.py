@@ -1,109 +1,133 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
-from typing import Optional, List, Dict, Any
-from app.services.verification import verification_engine
+import asyncio
+from uuid import uuid4
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from starlette.concurrency import run_in_threadpool
+
+from app.core.config import settings
+from app.db.accounts import AccountRepository, get_account_repository
+from app.db.app_settings import SettingsRepository, get_settings_repository
+from app.db.notifications import NotificationRepository, get_notification_repository
+from app.db.reports import DuplicateVoteError, ReportRepository, get_report_repository
+from app.models.reports import Crisis, ReportInput, ReportResponse, VerificationResult, VoteInput
+from app.models.reputation import Reputation, ReviewCrisis, SimilarReport
+from app.services.duplicates import assess as assess_duplicates, find_matches
+from app.services.auth_provider import CurrentUser
+from app.services.accounts import get_approved_user, get_verified_volunteer
+from app.services.events import feed_events
+from app.services.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/verify", tags=["verification"])
+scoring_slots = asyncio.Semaphore(2)
 
-class IncidentReportSchema(BaseModel):
-    title: str
-    title_ur: Optional[str] = None
-    description: str
-    description_ur: Optional[str] = None
-    category: str
-    location: str
-    reporter_trust_score: int = 50
-    has_image: bool = False
-    has_voice: bool = False
 
-class VoteSchema(BaseModel):
-    report_id: str
-    action: str  # "upvote" or "downvote"
+@router.post("/report", response_model=ReportResponse, status_code=201)
+async def verify_incident_report(report: ReportInput, request: Request, background: BackgroundTasks,
+                                 user: CurrentUser = Depends(get_approved_user),
+                                 repository: ReportRepository = Depends(get_report_repository),
+                                 accounts: AccountRepository = Depends(get_account_repository),
+                                 notifications: NotificationRepository = Depends(get_notification_repository),
+                                 platform: SettingsRepository = Depends(get_settings_repository)):
+    from app.services.verification import verification_engine
 
-class SOSSchema(BaseModel):
-    latitude: float
-    longitude: float
-    user_name: str
-    phone: Optional[str] = None
+    limiter: RateLimiter = request.app.state.rate_limiter
+    await limiter.check("incident-ip", request.client.host if request.client else "unknown", 5)
 
-@router.post("/report")
-async def verify_incident_report(report: IncidentReportSchema):
     try:
-        result = await verification_engine.verify_report(
-            title=report.title,
-            description=report.description,
-            category=report.category,
-            location=report.location,
-            reporter_trust_score=report.reporter_trust_score,
-            title_ur=report.title_ur,
-            description_ur=report.description_ur,
-            has_image=report.has_image,
-            has_voice=report.has_voice
-        )
-        
-        severity = "moderate"
-        if result["ai_trust_rating"] >= 80:
-            severity = "critical"
-        elif result["ai_trust_rating"] >= 60:
-            severity = "high"
-            
-        title_ur = report.title_ur or report.title
-        location_ur = report.location
-        if "swat" in report.location.lower():
-            location_ur = "سوات، خیبر پختونخوا"
-        elif "quetta" in report.location.lower():
-            location_ur = "کوئٹہ، بلوچستان"
-        elif "lahore" in report.location.lower():
-            location_ur = "لاہور، پنجاب"
-        elif "peshawar" in report.location.lower():
-            location_ur = "پشاور، خیبر پختونخوا"
-            
-        import uuid
-        new_report = {
-            "id": str(uuid.uuid4()),
-            "title": report.title,
-            "titleUr": title_ur,
-            "location": report.location,
-            "locationUr": location_ur,
-            "category": report.category if report.category in ["floods", "earthquakes", "security"] else "floods",
-            "severity": severity,
-            "trustScore": result["ai_trust_rating"],
-            "timeAgo": "Just now",
-            "timeAgoUr": "ابھی ابھی",
-            "verified": result["should_broadcast"]
-        }
-        
-        with verification_engine.db_lock:
-            verification_engine.reports_db.insert(0, new_report)
-            
-        return {
-            "verification": result,
-            "new_report": new_report
-        }
-    except Exception as e:
-        print(f"Verification error: {e}")
-        raise HTTPException(status_code=500, detail=f"Error processing verification: {str(e)}")
+        await asyncio.wait_for(scoring_slots.acquire(), timeout=0.1)
+    except TimeoutError:
+        raise HTTPException(503, "Report analysis is busy. Please try again shortly.", headers={"Retry-After": "5"}) from None
+    crisis = Crisis(id=str(uuid4()), title=report.title, titleUr=report.title_ur or report.title,
+                    description=report.description, location=report.location, locationUr=report.location,
+                    category=report.category, severity=report.severity, trustScore=50,
+                    latitude=report.latitude, longitude=report.longitude)
+    threshold = (await run_in_threadpool(platform.current)).suspicious_threshold
+    try:
+        # The reporter's earned reputation (verified +10, rejected -5) feeds the advisory score.
+        reputation = await run_in_threadpool(repository.reputation, user.id)
+        recent = await run_in_threadpool(repository.recent_reports, report.latitude, report.longitude)
+        duplicates = assess_duplicates(crisis, user.id, recent)
+        result = await run_in_threadpool(verification_engine.verify_report, title=report.title,
+                  description=report.description, category=report.category, location=report.location,
+                  reporter_trust_score=reputation.trustScore, title_ur=report.title_ur, description_ur=report.description_ur,
+                  duplicates=duplicates, suspicious_threshold=threshold)
+    finally:
+        scoring_slots.release()
+    # NLP scores are advisory, not independent evidence. Human moderation controls publication.
+    crisis.trustScore = result["ai_trust_rating"]
+    crisis.status = "suspicious" if result["ai_trust_rating"] < threshold else "pending"
+    saved = await run_in_threadpool(repository.save_report, crisis, user.id)
+    from app.services.staff_alerts import report_awaiting_review
+    background.add_task(report_awaiting_review, accounts, notifications, user.id, saved.status == "suspicious")
+    return ReportResponse(verification=VerificationResult.model_validate(result), new_report=saved)
 
-@router.get("/feed", response_model=List[Dict[str, Any]])
-async def get_crisis_feed():
-    return verification_engine.get_feed()
 
-@router.post("/vote")
-async def vote_incident(vote: VoteSchema):
-    updated = verification_engine.vote_report(vote.report_id, vote.action)
-    if not updated:
-        raise HTTPException(status_code=404, detail="Incident report not found")
+@router.get("/feed", response_model=list[Crisis])
+def get_crisis_feed(limit: int = Query(100, ge=1, le=200),
+                    repository: ReportRepository = Depends(get_report_repository)):
+    return repository.list_reports(limit=limit)
+
+
+@router.get("/review", response_model=list[ReviewCrisis])
+def get_review_queue(user: CurrentUser = Depends(get_verified_volunteer),
+                      repository: ReportRepository = Depends(get_report_repository)):
+    reports = repository.list_reports(review=True)
+    scores = repository.reporter_scores([report.id for report in reports])
+    queue = []
+    for report in reports:
+        recent = repository.recent_reports(report.latitude, report.longitude)
+        similar = [SimilarReport(id=match.report.id, title=match.report.title, status=match.report.status,
+                                 similarity=match.similarity, distanceKm=match.distance_km)
+                   for match in find_matches(report, recent)[:5]]
+        queue.append(ReviewCrisis(**report.model_dump(), reporterTrustScore=scores.get(report.id, 50),
+                                  similarReports=similar))
+    return queue
+
+
+@router.get("/reputation", response_model=Reputation)
+def my_reputation(user: CurrentUser = Depends(get_approved_user),
+                  repository: ReportRepository = Depends(get_report_repository)):
+    return repository.reputation(user.id)
+
+
+@router.post("/vote", response_model=Crisis)
+async def vote_incident(vote: VoteInput, user: CurrentUser = Depends(get_verified_volunteer),
+                        repository: ReportRepository = Depends(get_report_repository)):
+    try:
+        updated = await run_in_threadpool(repository.vote, str(vote.report_id), user.id, vote.action)
+    except DuplicateVoteError:
+        raise HTTPException(409, "You have already reviewed this report.") from None
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    if updated is None:
+        raise HTTPException(404, "Incident report not found.")
+    await feed_events.publish()
     return updated
 
-@router.post("/sos")
-async def trigger_emergency_sos(sos: SOSSchema):
-    print(f"[SOS ALERT] Emergency trigger: {sos.user_name} (Phone: {sos.phone}) at Location: ({sos.latitude}, {sos.longitude})")
-    return {"status": "triggered", "message": "Emergency SOS broadcasted successfully to local rescue teams."}
 
 @router.get("/health")
-async def health_check():
-    return {
-        "status": "healthy",
-        "device": verification_engine.device,
-        "models_loaded": verification_engine.classifier is not None
-    }
+def health_check():
+    return {"status": "ok", "storage": settings.REPORT_STORE,
+            "analysis": "ml_enabled" if settings.ENABLE_ML_MODELS else "heuristic",
+            "routing_available": settings.ROUTING_ENABLED, "dispatch_available": False,
+            "official_feeds_enabled": True}
+
+
+@router.websocket("/stream")
+async def crisis_stream(websocket: WebSocket):
+    origin = websocket.headers.get("origin")
+    if origin and origin not in settings.CORS_ORIGINS:
+        await websocket.close(code=1008)
+        return
+    await websocket.accept()
+    try:
+        async with feed_events.subscribe() as queue:
+            await websocket.send_json({"type": "connected"})
+            while True:
+                try:
+                    event = await asyncio.wait_for(queue.get(), timeout=20)
+                except TimeoutError:
+                    event = {"type": "heartbeat"}
+                await asyncio.wait_for(websocket.send_json(event), timeout=5)
+    except (WebSocketDisconnect, RuntimeError, TimeoutError):
+        pass

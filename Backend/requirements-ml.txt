@@ -1,0 +1,5 @@
+-r requirements.txt
+transformers>=4.40,<5
+torch>=2.5,<3
+scipy>=1.14,<2
+numpy>=1.26,<3

@@ -1,165 +1,107 @@
-from typing import Optional
-from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
-from pydantic import BaseModel, EmailStr
-from app.db.supabase import supabase, supabase_admin
+"""Account endpoints use request-scoped, token-bound provider calls."""
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
+
 from app.core.config import settings
-from app.core.mail import send_verification_email, send_reset_password_email
+from app.db.accounts import AccountRepository, get_account_repository
+from app.models.auth import AccessSession
+from app.services.auth_provider import auth_request, bearer, get_current_user, CurrentUser
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
-class AuthSchema(BaseModel):
+
+class LoginInput(BaseModel):
     email: EmailStr
-    password: str
-    name: Optional[str] = None
-    city: Optional[str] = None
-    role: Optional[str] = "citizen"
+    password: str = Field(min_length=1, max_length=128)
 
-class ForgotPasswordSchema(BaseModel):
+
+class SignupInput(LoginInput):
+    password: str = Field(min_length=8, max_length=128)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+    city: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
+    role: Literal["citizen", "volunteer"] = "citizen"
+    phone: Annotated[str, StringConstraints(pattern=r"^\+923\d{9}$")]
+
+
+class EmailInput(BaseModel):
     email: EmailStr
 
-class ResetPasswordSchema(BaseModel):
-    token: str
-    new_password: str
 
-@router.post("/signup")
-async def signup(credentials: AuthSchema, background_tasks: BackgroundTasks):
-    try:
-        # Use admin client to create user without sending built-in Supabase email
-        # This bypasses the "Email rate limit exceeded" error from Supabase
-        if not supabase_admin:
-            raise HTTPException(status_code=500, detail="Admin client not configured. Check SUPABASE_SERVICE_ROLE_KEY.")
+class ResetInput(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
 
-        # Create user via admin API
-        user_response = supabase_admin.auth.admin.create_user({
-            "email": credentials.email,
-            "password": credentials.password,
-            "email_confirm": False, # Don't confirm yet
-            "user_metadata": {
-                "full_name": credentials.name,
-                "city": credentials.city,
-                "role": credentials.role
-            }
-        })
-        
-        if not user_response:
-             raise HTTPException(status_code=400, detail="Signup failed")
-        
-        # Generate custom verification link
-        try:
-            link_response = supabase_admin.auth.admin.generate_link({
-                "type": "signup",
-                "email": credentials.email,
-                "options": {"redirect_to": f"{settings.FRONTEND_URL}/signin"}
-            })
-            
-            if link_response.properties.action_link:
-                background_tasks.add_task(
-                    send_verification_email, 
-                    credentials.email, 
-                    link_response.properties.action_link
-                )
-        except Exception as mail_err:
-            print(f"Error generating/sending custom verification mail: {mail_err}")
-            # Even if mail fails, the user is created
-        
-        return {
-            "message": "Signup successful. Please check your email to verify your account.",
-            "user": user_response,
-            "requires_verification": True
-        }
-    except Exception as e:
-        print(f"Signup error: {e}")
-        error_msg = str(e)
-        if "already registered" in error_msg.lower():
-            raise HTTPException(status_code=400, detail="An account with this email already exists.")
-        raise HTTPException(status_code=400, detail=error_msg)
+
+class EmailCodeInput(EmailInput):
+    code: Annotated[str, StringConstraints(pattern=r"^\d{6,10}$")]
+
+
+@router.post("/signup", status_code=201)
+def signup(data: SignupInput):
+    user = auth_request("POST", "signup", redirect_to=f"{settings.FRONTEND_URL.rstrip('/')}/signin", body={"email": str(data.email), "password": data.password,
+                  "data": {"full_name": data.name, "city": data.city, "role": data.role, "phone": data.phone}})
+    if user.get("identities") == []:
+        raise HTTPException(409, "An account with this email already exists. Please sign in.")
+    return {"message": "Verify your email, then submit your ResQ account for approval.", "requires_verification": True}
+
 
 @router.post("/signin")
 @router.post("/login")
-async def login(credentials: AuthSchema):
+def login(data: LoginInput, response: Response, repository: AccountRepository = Depends(get_account_repository)):
+    if not repository.track_login(str(data.email), "check"):
+        raise HTTPException(429, "Too many failed sign-in attempts. Try again in 15 minutes.")
     try:
-        response = supabase.auth.sign_in_with_password({
-            "email": credentials.email,
-            "password": credentials.password
-        })
-        if response.session is None:
-            raise HTTPException(status_code=401, detail="Invalid credentials")
-        return {"message": "Login successful", "session": response.session}
-    except Exception as e:
-        error_msg = str(e).lower()
-        if "email not confirmed" in error_msg:
-            raise HTTPException(
-                status_code=403, 
-                detail="Email not verified. Please check your inbox for the confirmation link."
-            )
-        if "invalid login credentials" in error_msg:
-             raise HTTPException(status_code=401, detail="Invalid email or password.")
-        raise HTTPException(status_code=401, detail=str(e))
+        session = auth_request("POST", "token?grant_type=password", body=data.model_dump())
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            repository.track_login(str(data.email), "failure")
+        raise
+    repository.track_login(str(data.email), "success")
+    session = AccessSession.model_validate(session).model_dump()
+    response.headers["Cache-Control"] = "no-store"
+    return {"message": "Login successful", "session": session}
+
+
+@router.post("/verify-email")
+def verify_email(data: EmailCodeInput, response: Response):
+    payload = auth_request("POST", "verify", body={"email": str(data.email), "token": data.code, "type": "email"})
+    response.headers["Cache-Control"] = "no-store"
+    return {"session": AccessSession.model_validate(payload).model_dump()}
+
+
+@router.get("/me", response_model=CurrentUser)
+def me(user: CurrentUser = Depends(get_current_user)):
+    return user
+
 
 @router.post("/forgot-password")
-async def forgot_password(data: ForgotPasswordSchema, background_tasks: BackgroundTasks):
+def forgot_password(data: EmailInput):
     try:
-        if supabase_admin:
-            link_response = supabase_admin.auth.admin.generate_link({
-                "type": "recovery",
-                "email": data.email,
-                "options": {"redirect_to": f"{settings.FRONTEND_URL}/reset-password"}
-            })
-            if link_response.properties.action_link:
-                background_tasks.add_task(
-                    send_reset_password_email, 
-                    data.email, 
-                    link_response.properties.action_link
-                )
-                return {"message": "Password reset instructions sent to your email."}
-        
-        # Fallback to Supabase built-in email if admin generation fails
-        supabase.auth.reset_password_for_email(
-            data.email,
-            {"redirect_to": f"{settings.FRONTEND_URL}/reset-password"}
-        )
-        return {"message": "Password reset instructions sent to your email."}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        auth_request("POST", "recover", body={"email": str(data.email)},
+                     redirect_to=f"{settings.FRONTEND_URL.rstrip('/')}/reset-password")
+    except HTTPException as exc:
+        if exc.status_code in (429, 503):
+            raise
+    return {"message": "If an account exists, password reset instructions have been sent."}
+
 
 @router.post("/reset-password")
-async def reset_password(data: ResetPasswordSchema):
-    try:
-        # In this flow, the user clicks the link, is redirected to the frontend
-        # with an access token, and the frontend should be using that token
-        # to call update_user.
-        # If we are proxing it, we assume the supabase client is authenticated.
-        response = supabase.auth.update_user({"password": data.new_password})
-        return {"message": "Password has been reset successfully."}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def reset_password(data: ResetInput, user: CurrentUser = Depends(get_current_user),
+                   credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    auth_request("PUT", "user", token=credentials.credentials, body={"password": data.new_password})
+    return {"message": "Password has been reset successfully."}
+
 
 @router.post("/resend-verification")
-async def resend_verification(data: ForgotPasswordSchema, background_tasks: BackgroundTasks):
-    try:
-        if supabase_admin:
-            link_response = supabase_admin.auth.admin.generate_link({
-                "type": "signup",
-                "email": data.email,
-                "options": {"redirect_to": f"{settings.FRONTEND_URL}/signin"}
-            })
-            if link_response.properties.action_link:
-                background_tasks.add_task(
-                    send_verification_email, 
-                    data.email, 
-                    link_response.properties.action_link
-                )
-                return {"message": "Verification email resent."}
-        
-        supabase.auth.resend({"type": "signup", "email": data.email})
-        return {"message": "Verification email resent."}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def resend_verification(data: EmailInput):
+    auth_request("POST", "resend", body={"type": "signup", "email": str(data.email)})
+    return {"message": "If verification is required, an email has been sent."}
+
 
 @router.post("/logout")
-async def logout():
-    try:
-        supabase.auth.sign_out()
-        return {"message": "Logged out successfully"}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=str(e))
+def logout(user: CurrentUser = Depends(get_current_user),
+           credentials: HTTPAuthorizationCredentials = Depends(bearer)):
+    auth_request("POST", "logout", token=credentials.credentials)
+    return {"message": "Logged out successfully"}

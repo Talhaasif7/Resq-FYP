@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+data/
+.test-tmp/
+tests/
+scripts/
+__pycache__/
+*.pyc
+*.sqlite3
+*.log
+config/*service-account*.json
+config/firebase-admin*.json

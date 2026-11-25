@@ -1,0 +1,282 @@
+.community-chat {
+  margin-block: 1.25rem;
+  overflow: hidden;
+}
+.community-chat .panel-heading {
+  flex-wrap: wrap;
+}
+.community-chat .field-note {
+  margin-block: 0.7rem 1rem;
+}
+.community-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-block: 1.2rem 1.5rem;
+  padding: 0.3rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  background: hsl(var(--secondary));
+}
+.community-tabs button {
+  min-height: 44px;
+  padding: 0.65rem 1.15rem;
+  border-radius: 0.75rem;
+  color: hsl(var(--secondary-foreground));
+  font-weight: 750;
+  transition:
+    background 0.18s ease,
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
+}
+.community-tabs button[aria-pressed="true"] {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: var(--shadow-md);
+}
+.community-tabs button:hover {
+  transform: translateY(-1px);
+}
+.community-qa-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.8fr) minmax(0, 1.5fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+.community-global-error {
+  grid-column: 1 / -1;
+}
+.community-ask {
+  position: sticky;
+  top: 1rem;
+}
+.community-thread-list {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.community-thread {
+  animation: community-enter 0.26s ease both;
+}
+.community-thread h2 {
+  margin-block: 0.75rem;
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  line-height: 1.3;
+}
+.community-thread > p,
+.community-answer p,
+.community-message p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.community-thread > p {
+  line-height: 1.65;
+}
+.community-entry-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 0.8rem;
+  color: hsl(var(--muted-foreground));
+  font-size: 0.83rem;
+}
+.community-author,
+.community-official {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.23rem 0.58rem;
+  border-radius: 999px;
+  font-weight: 750;
+}
+.community-author.citizen {
+  background: hsl(var(--secondary));
+  color: hsl(var(--secondary-foreground));
+}
+.community-author.volunteer {
+  background: hsl(var(--safety) / 0.16);
+  color: hsl(var(--safety));
+}
+.community-author.admin {
+  background: hsl(var(--primary) / 0.15);
+  color: hsl(var(--primary));
+}
+.community-official {
+  background: hsl(var(--safety));
+  color: hsl(var(--safety-foreground));
+}
+.community-answers {
+  margin-block-start: 1.2rem;
+  padding-block-start: 1rem;
+  border-top: 1px solid hsl(var(--border));
+}
+.community-answers h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-block-end: 0.75rem;
+  font-size: 1rem;
+}
+.community-answer {
+  margin-block: 0.65rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.9rem;
+  background: hsl(var(--secondary) / 0.5);
+}
+.community-answer.official {
+  border-inline-start: 4px solid hsl(var(--safety));
+  background: hsl(var(--safety) / 0.09);
+}
+.community-answer-feedback {
+  margin-block-start: 0.5rem;
+  font-size: 0.8rem;
+}
+.community-answer-feedback .text-action {
+  min-height: 44px;
+}
+.community-question-form,
+.community-answer-form,
+.community-flag form {
+  display: grid;
+  gap: 0.8rem;
+  margin-block-start: 1rem;
+}
+.community-question-form label,
+.community-answer-form label,
+.community-flag label,
+.community-room-picker {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 700;
+}
+.community-question-form input,
+.community-question-form textarea,
+.community-answer-form textarea,
+.community-flag input,
+.community-room-picker select,
+.community-compose input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid hsl(var(--input));
+  border-radius: 0.7rem;
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+}
+.community-question-form textarea,
+.community-answer-form textarea {
+  resize: vertical;
+}
+.community-question-form :is(input, textarea):focus-visible,
+.community-answer-form textarea:focus-visible,
+.community-flag input:focus-visible,
+.community-room-picker select:focus-visible,
+.community-compose input:focus-visible,
+.community-tabs button:focus-visible {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+.community-verify-check {
+  display: flex !important;
+  align-items: center;
+  gap: 0.55rem;
+}
+.community-verify-check input {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: hsl(var(--safety));
+}
+.community-flag {
+  margin-block-start: 0.55rem;
+}
+.community-flag form {
+  max-width: 24rem;
+  padding: 0.8rem;
+  border-radius: 0.8rem;
+  background: hsl(var(--secondary));
+}
+.community-room-picker {
+  margin-block: 0.85rem;
+  max-width: 34rem;
+}
+.community-message-list {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+  min-height: 11rem;
+  max-height: 25rem;
+  overflow: auto;
+  padding: 0.8rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.9rem;
+  background: hsl(var(--secondary) / 0.45);
+}
+.community-message {
+  padding: 0.8rem 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.85rem;
+  background: hsl(var(--card));
+  animation: community-enter 0.2s ease both;
+}
+.community-message p,
+.community-answer p {
+  margin-block: 0.55rem;
+  line-height: 1.5;
+}
+.community-compose {
+  display: flex;
+  gap: 0.6rem;
+  margin-block-start: 0.8rem;
+}
+.community-compose .action {
+  flex-shrink: 0;
+}
+.community-skeleton {
+  min-height: 12rem;
+}
+@keyframes community-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 900px) {
+  .community-qa-layout {
+    grid-template-columns: 1fr;
+  }
+  .community-ask {
+    position: static;
+  }
+}
+@media (max-width: 540px) {
+  .community-compose {
+    flex-direction: column;
+  }
+  .community-compose .action {
+    width: 100%;
+  }
+  .community-tabs {
+    display: flex;
+    width: 100%;
+  }
+  .community-tabs button {
+    flex: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .community-thread,
+  .community-message {
+    animation: none;
+  }
+  .community-tabs button {
+    transition: none;
+  }
+  .community-tabs button:hover {
+    transform: none;
+  }
+}

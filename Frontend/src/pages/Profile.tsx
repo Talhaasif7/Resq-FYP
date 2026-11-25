@@ -1,118 +1,234 @@
-import React from "react";
-import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
-import { Shield, User, Mail, MapPin, CheckCircle, Clock, XCircle, LogOut, ArrowRight, Award } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useQuery } from "@tanstack/react-query";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  ClipboardPlus,
+  LogOut,
+  Award,
+  Mail,
+  MapPin,
+  Radio,
+  ShieldCheck,
+  UserRound,
+} from "lucide-react";
+import AppShell from "@/components/layout/AppShell";
+import PageIntro from "@/components/layout/PageIntro";
+import Reveal from "@/components/motion/Reveal";
 import { useAuth } from "@/contexts/AuthContext";
-import ThemeToggle from "@/components/ThemeToggle";
+import { useTranslation } from "@/contexts/LanguageContext";
+import { api } from "@/lib/api";
+import { reputationSchema, type Reputation } from "@/lib/contracts";
 
-const Profile: React.FC = () => {
-  const { user, signOut, isAuthenticated } = useAuth();
-  const navigate = useNavigate();
+const badgeKey = {
+  new: "badgeNew",
+  bronze: "badgeBronze",
+  silver: "badgeSilver",
+  gold: "badgeGold",
+} as const satisfies Record<Reputation["badge"], string>;
 
-  if (!isAuthenticated || !user) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="text-center">
-          <p className="mb-4 text-muted-foreground">Please sign in to view your profile</p>
-          <Link to="/signin"><Button>Sign In</Button></Link>
-        </div>
-      </div>
-    );
-  }
-
-  const statusConfig = {
-    verified: { icon: CheckCircle, color: "text-safety", bg: "bg-safety/10", label: "Verified Volunteer" },
-    pending: { icon: Clock, color: "text-trust", bg: "bg-trust/10", label: "Pending Review" },
-    rejected: { icon: XCircle, color: "text-alert", bg: "bg-alert/10", label: "Rejected" },
-    unsubmitted: { icon: User, color: "text-muted-foreground", bg: "bg-secondary", label: "Not Submitted" },
-  };
-
-  const st = statusConfig[user.verificationStatus];
-
+function ReputationPanel({ volunteer }: { volunteer: boolean }) {
+  const { t, isUrdu } = useTranslation();
+  const query = useQuery({
+    queryKey: ["reputation"],
+    queryFn: ({ signal }) => api("/verify/reputation", reputationSchema, { signal }),
+    staleTime: 30000,
+    retry: 1,
+  });
+  const number = new Intl.NumberFormat(isUrdu ? "ur-PK" : "en-PK");
+  if (query.isPending)
+    return <div className="panel shimmer h-48" role="status" aria-label={t("connecting")} />;
+  if (query.isError || !query.data) return null;
+  const data = query.data;
+  const stats = [
+    [t("reportsSubmitted"), data.reportsSubmitted],
+    [t("reportsVerified"), data.reportsVerified],
+    [t("reportsRejected"), data.reportsRejected],
+    ...(volunteer ? [[t("reviewsCompleted"), data.reviewsCompleted] as const] : []),
+  ] as const;
   return (
-    <div className="min-h-screen bg-background p-4">
-      <div className="pointer-events-none fixed inset-0">
-        <div className="absolute -top-40 right-1/4 h-[500px] w-[500px] rounded-full bg-primary/8 blur-[120px]" />
+    <Reveal as="section" className="panel profile-details" delay={90}>
+      <div className="section-heading">
+        <span className="section-icon">
+          <Award size={19} />
+        </span>
+        <h2>{t("reputationTitle")}</h2>
       </div>
-
-      <nav className="fixed left-0 right-0 top-0 z-40 border-b border-border/50 bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
-          <Link to="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary"><Shield className="h-4 w-4 text-primary-foreground" /></div>
-            <span className="font-display text-lg font-bold text-foreground">ResQ</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <ThemeToggle />
-            <Link to="/dashboard"><Button variant="outline" size="sm">Dashboard</Button></Link>
+      <div className="review-score">
+        <span>{t("reporterTrust")}</span>
+        <strong>
+          {number.format(data.trustScore)}
+          <small>/100</small>
+        </strong>
+      </div>
+      <progress
+        className="capacity-bar"
+        value={data.trustScore}
+        max={100}
+        aria-label={t("reporterTrust")}
+      />
+      <p className="field-note">{t("reputationNote")}</p>
+      <dl>
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{number.format(value)}</dd>
           </div>
-        </div>
-      </nav>
-
-      <div className="mx-auto max-w-2xl pt-24">
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl border border-border bg-card p-8 shadow-xl">
-          {/* Avatar & Name */}
-          <div className="mb-8 flex flex-col items-center">
-            <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <User className="h-10 w-10" />
-            </div>
-            <h1 className="font-display text-2xl font-bold text-foreground">{user.name}</h1>
-            <div className={`mt-2 flex items-center gap-1.5 rounded-full px-3 py-1 ${st.bg}`}>
-              <st.icon className={`h-3.5 w-3.5 ${st.color}`} />
-              <span className={`text-xs font-semibold ${st.color}`}>{st.label}</span>
-            </div>
+        ))}
+        {volunteer && (
+          <div>
+            <dt>{t("volunteerBadge")}</dt>
+            <dd>
+              <span
+                className={`status-badge ${data.badge === "gold" ? "success" : data.badge === "new" ? "" : "warning"}`}
+              >
+                {t(badgeKey[data.badge])}
+              </span>
+              {data.nextBadgeAt !== null && (
+                <small className="field-note">
+                  {" "}
+                  {t("nextBadge").replace(
+                    "{n}",
+                    number.format(data.nextBadgeAt - data.reviewsCompleted),
+                  )}
+                </small>
+              )}
+            </dd>
           </div>
+        )}
+      </dl>
+    </Reveal>
+  );
+}
 
-          {/* Stats */}
-          <div className="mb-8 grid grid-cols-3 gap-4">
-            <div className="rounded-xl bg-secondary/50 p-4 text-center">
-              <p className="font-display text-2xl font-bold text-foreground">{user.reportsSubmitted}</p>
-              <p className="text-xs text-muted-foreground">Reports</p>
-            </div>
-            <div className="rounded-xl bg-secondary/50 p-4 text-center">
-              <p className="font-display text-2xl font-bold text-foreground">{user.trustScore}%</p>
-              <p className="text-xs text-muted-foreground">Trust Score</p>
-            </div>
-            <div className="rounded-xl bg-secondary/50 p-4 text-center">
-              <p className="font-display text-2xl font-bold text-foreground capitalize">{user.role}</p>
-              <p className="text-xs text-muted-foreground">Role</p>
-            </div>
+export default function Profile() {
+  const { user, signOut } = useAuth();
+  const { t, language } = useTranslation();
+  const navigate = useNavigate();
+  if (!user) return null;
+  const joined = Date.parse(user.joinedAt);
+  const facts = [
+    { label: t("email"), value: user.email, icon: Mail },
+    { label: t("city"), value: user.city || "\u2014", icon: MapPin },
+    {
+      label: t("status"),
+      value:
+        user.role === "volunteer"
+          ? t(user.verificationStatus === "verified" ? "verified" : user.verificationStatus)
+          : t("citizen"),
+      icon: ShieldCheck,
+    },
+    {
+      label: t("memberSince"),
+      value: Number.isFinite(joined)
+        ? new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : "en-PK", {
+            dateStyle: "medium",
+            timeZone: "Asia/Karachi",
+          }).format(joined)
+        : "\u2014",
+      icon: CalendarDays,
+    },
+  ];
+  return (
+    <AppShell>
+      <PageIntro
+        eyebrow={
+          <>
+            ResQ <span aria-hidden="true">/</span> {t("profile")}
+          </>
+        }
+        title={t("profile")}
+        description={t("profileSubtitle")}
+        icon={UserRound}
+      />
+      <div className="profile-layout">
+        <Reveal as="section" className="panel profile-identity">
+          <div className="profile-avatar" aria-hidden="true">
+            <span className="avatar-orbit" />
+            {Array.from(user.name.trim())[0] || "R"}
           </div>
-
-          {/* Details */}
-          <div className="space-y-4">
-            {[
-              { icon: Mail, label: "Email", value: user.email },
-              { icon: MapPin, label: "City", value: user.city || "Not provided" },
-              { icon: Award, label: "Member Since", value: user.joinedAt },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center gap-3 rounded-xl bg-secondary/30 p-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10">
-                  <item.icon className="h-4 w-4 text-primary" />
+          <h2>{user.name}</h2>
+          <span className="status-badge profile-role">{t(user.role)}</span>
+          <p className="profile-email" dir="auto">
+            {user.email}
+          </p>
+          <div className="profile-trust-note">
+            <ShieldCheck size={21} />
+            <p>{t("accountNote")}</p>
+          </div>
+          <button
+            className="action secondary"
+            onClick={() => {
+              signOut();
+              navigate("/", { replace: true });
+            }}
+          >
+            <LogOut size={17} />
+            {t("signOut")}
+          </button>
+        </Reveal>
+        <div className="profile-main">
+          <Reveal as="section" className="panel profile-details" delay={70}>
+            <div className="section-heading">
+              <span className="section-icon">
+                <UserRound size={19} />
+              </span>
+              <h2>{t("accountDetails")}</h2>
+            </div>
+            <dl>
+              {facts.map(({ label, value, icon: Icon }) => (
+                <div key={label}>
+                  <dt>
+                    <Icon size={16} aria-hidden="true" />
+                    {label}
+                  </dt>
+                  <dd dir="auto">{value}</dd>
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">{item.label}</p>
-                  <p className="text-sm font-medium text-foreground">{item.value}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Actions */}
-          <div className="mt-8 flex gap-3">
-            {user.verificationStatus === "unsubmitted" && user.role === "volunteer" && (
-              <Link to="/verification" className="flex-1">
-                <Button className="w-full gap-2 rounded-xl">Verify Account <ArrowRight className="h-4 w-4" /></Button>
+              ))}
+            </dl>
+          </Reveal>
+          {user.accountStatus === "approved" && (
+            <ReputationPanel volunteer={user.role === "volunteer"} />
+          )}
+          <Reveal as="section" className="panel profile-contribute" delay={120}>
+            <p className="eyebrow">{t("communityLabel")}</p>
+            <h2>{t("accountActions")}</h2>
+            <p>{t("accountActionsNote")}</p>
+            <div className="profile-action-grid">
+              <Link to="/dashboard#report-incident">
+                <span className="card-emblem">
+                  <ClipboardPlus size={22} />
+                </span>
+                <strong>{t("reportButton")}</strong>
+                <ArrowUpRight size={19} />
+              </Link>
+              <Link to="/dashboard">
+                <span className="card-emblem">
+                  <Radio size={22} />
+                </span>
+                <strong>{t("liveFeed")}</strong>
+                <ArrowUpRight size={19} />
+              </Link>
+            </div>
+            <Link to="/account-approval" className="text-action">
+              {t("accountApproval")}
+            </Link>
+            {user.canReviewAccounts && (
+              <Link to="/account-review" className="action primary">
+                <ShieldCheck size={17} />
+                {t("accountReview")}
               </Link>
             )}
-            <Button variant="outline" onClick={() => { signOut(); navigate("/"); }} className="flex-1 gap-2 rounded-xl text-alert hover:text-alert">
-              <LogOut className="h-4 w-4" /> Sign Out
-            </Button>
-          </div>
-        </motion.div>
+            {user.role === "volunteer" && (
+              <Link to="/verification" className="action primary">
+                <ShieldCheck size={17} />
+                {t("verificationTitle")}
+                <ArrowUpRight size={17} />
+              </Link>
+            )}
+          </Reveal>
+        </div>
       </div>
-    </div>
+    </AppShell>
   );
-};
-
-export default Profile;
+}

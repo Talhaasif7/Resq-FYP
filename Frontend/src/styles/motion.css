@@ -1,0 +1,222 @@
+@layer components {
+  .reveal {
+    opacity: 1;
+  }
+  html[data-motion="on"] .route-content {
+    animation: enter-scene 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  html[data-motion="on"] .orbit-artwork > span:nth-child(3) {
+    animation: orbit-turn 100s linear infinite;
+  }
+  html[data-motion="on"] .account-artwork .orbit-artwork-symbol {
+    animation: signal-float 8s ease-in-out infinite;
+  }
+  html[data-motion="on"] .avatar-orbit {
+    animation: orbit-turn 65s linear infinite;
+  }
+  html[data-motion="on"] .state-emblem > span {
+    animation: orbit-turn 75s linear infinite;
+  }
+  html[data-motion="on"] .faq-item[open] .faq-answer {
+    animation: answer-enter 0.25s ease both;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    html[data-motion="on"] .shelter-card,
+    html[data-motion="on"] .profile-action-grid > a {
+      transition:
+        translate 0.25s,
+        border-color 0.2s,
+        box-shadow 0.2s;
+    }
+    html[data-motion="on"] .shelter-card[data-visible="true"]:hover,
+    html[data-motion="on"] .profile-action-grid > a:hover {
+      translate: 0 -3px;
+      border-color: hsl(var(--primary) / 0.3);
+      box-shadow: var(--shadow-md);
+    }
+  }
+  @keyframes answer-enter {
+    from {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+    }
+  }
+  html[data-motion="on"] .reveal[data-reveal-ready="true"] {
+    transition:
+      opacity 0.65s ease var(--reveal-delay, 0ms),
+      translate 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
+  }
+  html[data-motion="on"] .reveal[data-reveal-ready="true"][data-visible="false"] {
+    opacity: 0;
+    translate: 0 24px;
+  }
+  html[data-motion="on"] .hero-enter {
+    animation: enter-scene 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  html[data-motion="on"] .hero h1 {
+    animation-delay: 80ms;
+  }
+  html[data-motion="on"] .hero-copy > p {
+    animation-delay: 160ms;
+  }
+  html[data-motion="on"] .hero-actions {
+    animation-delay: 220ms;
+  }
+  html[data-motion="on"] .hero-trust {
+    animation-delay: 280ms;
+  }
+  html[data-motion="on"] .signal-stage {
+    animation: enter-scene 1s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  }
+  html[data-motion="on"] .signal-atmosphere > span {
+    animation: atmosphere-drift 16s ease-in-out infinite alternate;
+  }
+  html[data-motion="on"] .signal-atmosphere > span:last-child {
+    animation-duration: 21s;
+    animation-direction: alternate-reverse;
+  }
+  html[data-motion="on"] .floating-incident {
+    animation: signal-float 7s ease-in-out infinite;
+  }
+  html[data-motion="on"] .incident-float-1 {
+    animation-delay: -3s;
+    animation-duration: 8s;
+  }
+  html[data-motion="on"] .signal-review {
+    animation: signal-float 9s ease-in-out infinite reverse;
+  }
+  html[data-motion="on"] .signal-orbit {
+    animation: orbit-turn 80s linear infinite;
+  }
+  html[data-motion="on"] .orbit-two {
+    animation-duration: 100s;
+    animation-direction: reverse;
+  }
+  html[data-motion="on"] .signal-scene .map-signal-ring {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: signal-ring 3.8s ease-out infinite;
+  }
+  html[data-motion="on"] .signal-scene .map-incident-marker:nth-of-type(even) .map-signal-ring {
+    animation-delay: -1.9s;
+  }
+  html[data-motion="on"] .illustration-wave > i {
+    animation: language-wave 1.7s ease-in-out infinite alternate;
+  }
+  html[data-motion="on"] .cta-orbits > span:last-of-type {
+    animation: orbit-turn 100s linear infinite;
+  }
+  html[data-motion="on"] .scroll-cue svg {
+    animation: scroll-nudge 2.5s ease-in-out 3;
+  }
+  html[data-motion="on"] .metric {
+    animation: enter-scene 0.45s ease both;
+  }
+  html[data-motion="on"] .metric:nth-child(2) {
+    animation-delay: 50ms;
+  }
+  html[data-motion="on"] .metric:nth-child(3) {
+    animation-delay: 100ms;
+  }
+  html[data-motion="on"] .metric:nth-child(4) {
+    animation-delay: 150ms;
+  }
+  html[data-motion="on"] .action:active {
+    scale: 0.98;
+  }
+  html[data-motion="off"] *,
+  html[data-motion="off"] *::before,
+  html[data-motion="off"] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  html[data-motion="off"] .reveal {
+    opacity: 1;
+    translate: none;
+  }
+  html[data-page-visible="false"] *,
+  html[data-page-visible="false"] *::before,
+  html[data-page-visible="false"] *::after,
+  .signal-scene[data-in-view="false"] *,
+  .signal-scene[data-in-view="false"] *::before,
+  .signal-scene[data-in-view="false"] *::after {
+    animation-play-state: paused !important;
+  }
+  @keyframes enter-scene {
+    from {
+      opacity: 0;
+      translate: 0 18px;
+    }
+    to {
+      opacity: 1;
+      translate: 0;
+    }
+  }
+  @keyframes atmosphere-drift {
+    from {
+      translate: -4% -4%;
+      scale: 0.95;
+    }
+    to {
+      translate: 8% 5%;
+      scale: 1.12;
+    }
+  }
+  @keyframes signal-float {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 0 -10px;
+    }
+  }
+  @keyframes orbit-turn {
+    to {
+      rotate: 360deg;
+    }
+  }
+  @keyframes signal-ring {
+    0% {
+      scale: 0.8;
+      opacity: 0.2;
+    }
+    85%,
+    100% {
+      scale: 1.55;
+      opacity: 0;
+    }
+  }
+  @keyframes language-wave {
+    from {
+      scale: 1 0.45;
+    }
+    to {
+      scale: 1 1;
+    }
+  }
+  @keyframes scroll-nudge {
+    0%,
+    65%,
+    100% {
+      translate: 0;
+    }
+    80% {
+      translate: 0 3px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .reveal {
+      opacity: 1 !important;
+      translate: none !important;
+    }
+    .signal-stage {
+      transform: rotate(-6deg);
+    }
+  }
+}

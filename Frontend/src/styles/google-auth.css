@@ -1,0 +1,143 @@
+@layer components {
+  .google-auth {
+    margin-top: 1.6rem;
+  }
+  .google-signin {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) 20px;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 49px;
+    padding: 12px 16px;
+    background: #fff;
+    border: 1px solid #747775;
+    border-radius: 50px;
+    color: #1f1f1f;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  .google-signin:hover:enabled {
+    background: #f7f8f8;
+    box-shadow: 0 1px 4px #3c404326;
+  }
+  .google-signin:disabled {
+    opacity: 0.65;
+  }
+  .google-mark {
+    flex-shrink: 0;
+    display: block;
+  }
+  .google-auth-note {
+    color: hsl(var(--muted-foreground));
+    text-align: center;
+    font-size: 0.625rem;
+    line-height: 1.9;
+    margin-top: 0.65rem;
+  }
+  .auth-divider {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin: 1.5rem 0 -0.2rem;
+    font-size: 0.6875rem;
+    color: hsl(var(--muted-foreground));
+  }
+  .auth-divider::before,
+  .auth-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: hsl(var(--border));
+  }
+  .oauth-callback-layout {
+    width: 100%;
+    max-width: 650px;
+    margin: 3rem auto;
+    padding: 1.25rem;
+  }
+  .oauth-callback-card {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    padding: 3rem 2.2rem;
+    text-align: center;
+  }
+  .callback-artwork {
+    position: absolute;
+    width: 500px;
+    height: 500px;
+    top: -310px;
+    left: calc(50% - 250px);
+    color: hsl(var(--primary));
+    opacity: 0.18;
+    z-index: -1;
+  }
+  .callback-google-mark {
+    display: grid;
+    place-items: center;
+    height: 68px;
+    width: 68px;
+    background: #fff;
+    border: 1px solid hsl(var(--border));
+    border-radius: 21px;
+    margin: 0 auto 1.8rem;
+  }
+  .callback-google-mark .google-mark {
+    height: 29px;
+    width: 29px;
+  }
+  .oauth-callback-card h1 {
+    font-size: 2.1rem;
+    font-weight: 600;
+    letter-spacing: -0.05em;
+    line-height: 1.35;
+    margin-bottom: 1.3rem;
+  }
+  .oauth-callback-card p {
+    font-size: 0.875rem;
+    color: hsl(var(--muted-foreground));
+    line-height: 1.9;
+    margin-bottom: 1.4rem;
+  }
+  .oauth-callback-card [role="status"] > svg {
+    margin: 0 auto 1rem;
+    color: hsl(var(--primary));
+  }
+  .oauth-callback-card .google-signin {
+    margin-top: 1.4rem;
+  }
+  .oauth-callback-card .text-action {
+    margin-top: 0.8rem;
+  }
+  .dark .google-signin {
+    background: #131314;
+    border-color: #8e918f;
+    color: #e3e3e3;
+  }
+  .dark .google-signin:hover:enabled {
+    background: #202021;
+    box-shadow: 0 1px 4px #ffffff18;
+  }
+  html[lang="ur"] .oauth-callback-card h1 {
+    letter-spacing: 0;
+    line-height: 1.8;
+  }
+  @media (max-width: 500px) {
+    .google-signin {
+      font-size: 0.8125rem;
+      padding-inline: 14px;
+    }
+    .oauth-callback-layout {
+      margin: 1.5rem auto;
+      padding: 1.1rem;
+    }
+    .oauth-callback-card {
+      padding: 2.5rem 1.4rem;
+    }
+    .oauth-callback-card h1 {
+      font-size: 1.8rem;
+    }
+  }
+}
