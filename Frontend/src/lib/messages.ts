@@ -943,5 +943,11 @@ export const messages = {
     "محفوظ راستہ جانچ لیا گیا۔ {km} کلومیٹر، {n} رپورٹ شدہ خطرناک علاقوں سے بچتے ہوئے۔ نقشے پر سبز لکیر کی پیروی کریں اور محتاط رہیں کیونکہ سڑک کی صورتحال بدل سکتی ہے۔",
   ],
   readRouteAloud: ["Read route aloud", "راستہ بلند آواز میں سنیں"],
+  listen: ["Listen", "سنیں"],
+  listenToAlert: ["Listen to this alert", "یہ الرٹ سنیں"],
+  voiceBothLanguages: [
+    "Every alert can be heard in English and Urdu, including its full description.",
+    "ہر الرٹ مکمل تفصیل کے ساتھ انگریزی اور اردو میں سنا جا سکتا ہے۔",
+  ],
 } as const satisfies Record<string, readonly [string, string]>;
 export type TranslationKey = keyof typeof messages;

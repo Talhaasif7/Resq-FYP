@@ -25,6 +25,8 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import CommunityReporting from "@/components/organisms/CommunityReporting";
 import AITrustPanel from "@/components/organisms/AITrustPanel";
 import VoicePlayback from "@/components/organisms/VoicePlayback";
+import AlertVoice from "@/components/organisms/AlertVoice";
+import { incidentFallback } from "@/lib/alert-voice";
 import CommunityChat from "@/components/organisms/CommunityChat";
 import OfficialAdvisories from "@/components/organisms/OfficialAdvisories";
 import MapPreview from "@/components/organisms/MapPreview";
@@ -527,7 +529,10 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
                   {isUrdu ? details.locationUr : details.location}
                 </DialogDescription>
               </DialogHeader>
-              <p>{details.description}</p>
+              <p dir="auto">
+                {isUrdu && details.descriptionUr ? details.descriptionUr : details.description}
+              </p>
+              <AlertVoice kind="incident" id={details.id} fallback={incidentFallback(details)} />
               <p className="field-note">{t("analysisNote")}</p>
               <span className="subtle-badge">
                 {details.source === "demo" ? t("sample") : t("verified")}

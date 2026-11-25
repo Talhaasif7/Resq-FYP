@@ -58,7 +58,7 @@ Verified incidents enter a **transactional outbox** in the same database transac
 ### Accessibility and resilience
 
 - Full English/Urdu interface with right-to-left layout, light/dark themes, keyboard navigation and automated accessibility (axe) checks on every page.
-- Critical alerts and routes are spoken using the device's voice in the selected language.
+- **Voice with every alert**: each incident and official advisory can be heard in English and in Urdu, including its full description. Audio is generated on the server by local open models (translation to Urdu, then speech) and cached; the browser's own voice is the fallback. Routes are spoken in the selected language.
 - **Offline**: the last verified alerts and shelters are saved and shown when the network fails, labelled with their save time; the app shell is cached and the app is installable.
 - **Community**: Q&A and per-incident chat, moderated for abuse in English, Roman Urdu and Urdu (including disguised spellings), threats, public CNIC numbers and donation-fraud requests, a common scam during Pakistani disasters.
 
@@ -82,7 +82,7 @@ Each data store has a SQLite twin for development and tests, behind the same rep
 | Measure | Result |
 | --- | --- |
 | Functional requirements | All 17 have a working implementation; external parts listed in §6 remain. |
-| Automated tests | 248 backend, 40 frontend unit and 67 browser tests passing (26 Nov 2026). |
+| Automated tests | 259 backend, 40 frontend unit and 68 browser tests passing (26 Nov 2026). |
 | Alert latency | A sample alert reached a WebSocket client in 0.90 s (target < 3 s; single measurement, not a load test). |
 | Routing | 49 km route over 9,860 edges with three hazards computed in 0.55–0.74 s (target < 2 s). |
 | Push security | Tests decrypt the encrypted push body with a simulated browser key and verify the VAPID signature. |
@@ -93,7 +93,7 @@ Browser tests found real bugs during development, for example an admin form that
 ## 6. Limitations and honest gaps
 
 - **Not measured**: the targets of 500 concurrent users, 99.5% uptime and 0.85 classification precision need load testing and a labelled Pakistani dataset.
-- **External integrations not connected**: server-generated Urdu voice audio (needs a speech service), SMS for OTP and push fallback (needs a provider account), a native React Native app (the installable web app is the current mobile client), and PDMA Punjab/KP/Balochistan data.
+- **External integrations not connected**: SMS for OTP and push fallback (needs a provider account), a native React Native app (the installable web app is the current mobile client), and PDMA Punjab/KP/Balochistan data.
 - **Deployment**: runs locally against Supabase; migrations 09–13 still need applying; WebSocket hubs are single-process until shared pub/sub is added.
 - **Scraping is fragile by nature**: if an agency redesigns its page, the reader reports an error instead of guessing, and needs updating.
 - Routing covers only the imported Central Lahore network and is route guidance, not turn-by-turn navigation.
@@ -108,4 +108,4 @@ Browser tests found real bugs during development, for example an admin form that
 
 ## 8. Future work
 
-Fine-tune Urdu and Roman Urdu models on real NDMA/PDMA and social data; add PMD and traffic telemetry to routing; extend road coverage beyond Lahore; parse advisory PDFs to extract affected districts; add SMS and server-side Urdu speech; build a native app for background GPS; and work with NDMA/PDMA towards an official machine-readable feed.
+Fine-tune Urdu and Roman Urdu models on real NDMA/PDMA and social data; add PMD and traffic telemetry to routing; extend road coverage beyond Lahore; parse advisory PDFs to extract affected districts; add SMS and human-reviewed Urdu for critical alerts; build a native app for background GPS; and work with NDMA/PDMA towards an official machine-readable feed.

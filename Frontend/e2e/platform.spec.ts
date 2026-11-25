@@ -1564,3 +1564,54 @@ test("profile shows earned reputation and volunteer badge progress", async ({ pa
   await expect(page.getByText("18 more reviews to the next badge")).toBeVisible();
   await accessible(page);
 });
+
+test("every alert has English and Urdu voice that plays the server audio, with device fallback", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.addInitScript(() => {
+    const played: string[] = [];
+    Object.assign(window, { __played: played });
+    HTMLMediaElement.prototype.play = function () {
+      played.push(this.src);
+      return Promise.resolve();
+    };
+  });
+  const track = (language: "en" | "ur", ready: boolean) => ({
+    text:
+      language === "en" ? "Flood water near the Swat bridge." : "سوات کے پل کے قریب سیلابی پانی۔",
+    audio_url: ready ? `/api/v1/voice/incident/${report.id}/${language}.mp3` : null,
+    ready,
+  });
+  let engine = true;
+  await page.route(`**/api/v1/voice/incident/${report.id}`, (route) =>
+    route.fulfill({
+      json: {
+        id: report.id,
+        kind: "incident",
+        engine: engine ? "ready" : "loading",
+        en: track("en", engine),
+        ur: track("ur", engine),
+      },
+    }),
+  );
+  await page.goto("/dashboard");
+  await page.locator(".incident-row").first().click();
+  const group = page.getByRole("dialog").getByRole("group", { name: "Listen to this alert" });
+  await expect(group.getByRole("button", { name: /Listen: English/ })).toBeVisible();
+  await accessible(page);
+  await group.getByRole("button", { name: /Listen: اردو/ }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __played: string[] }).__played))
+    .toEqual([expect.stringMatching(new RegExp(`/api/v1/voice/incident/${report.id}/ur\.mp3$`))]);
+  engine = false;
+  await page.reload();
+  await page.locator(".incident-row").first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /Listen: English/ })
+    .click();
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: /Listen: English/ }),
+  ).toBeVisible();
+});

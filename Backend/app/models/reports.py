@@ -51,6 +51,7 @@ class Crisis(BaseModel):
     title: str
     titleUr: str
     description: str = ""
+    descriptionUr: str = ""
     location: str
     locationUr: str
     category: Category
