@@ -98,14 +98,14 @@ python Backend/scripts/migrate_supabase.py --apply
 
 | Migration | Adds |
 | --- | --- |
-| 01–08 | Schema, incidents and reviews, account approval, routing, official feeds, simulator, alert outbox, community (applied to the connected project). |
+| 01–08 | Schema, incidents and reviews, account approval, routing, official feeds, simulator, alert outbox, community. |
 | 09–10 | Private report evidence, Q&A answer votes. |
 | 11 | Reporter reputation and volunteer review counts (triggers). |
-| 12 | SOS lifecycle (`active` → `acknowledged` → `resolved`/`cancelled`). Until applied, SOS still records the location using the original schema. |
+| 12 | SOS lifecycle (`active` → `acknowledged` → `resolved`/`cancelled`). |
 | 13 | Administrator platform settings (suspicious threshold). |
 | 14 | Usual-route vs safe-alternative comparison: blocked-route detection and the crises causing it. |
 
-Migrations 09–14 are prepared but not yet applied to the connected Supabase project.
+All migrations 01–14 are applied to the connected Supabase project (09–14 on 26 November 2026, after a passing `--check`).
 
 Optional ML models:
 

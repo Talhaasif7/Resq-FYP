@@ -60,12 +60,18 @@ def ledger(connection) -> dict[str, str]:
     return dict(connection.execute("SELECT version, sha256 FROM public.resq_schema_migrations").fetchall())
 
 
+def digests(content: bytes) -> set[str]:
+    """Checksums that count as unchanged: Git may store the same SQL with LF or
+    CRLF line endings depending on the checkout, which is not a content change."""
+    lf = content.replace(b"\r\n", b"\n")
+    return {sha256(variant).hexdigest() for variant in (content, lf, lf.replace(b"\n", b"\r\n"))}
+
+
 def preview(connection, files: list[Path]) -> dict:
     applied = ledger(connection)
     pending = []
     for file in files:
-        digest = sha256(file.read_bytes()).hexdigest()
-        if file.name in applied and applied[file.name] != digest:
+        if file.name in applied and applied[file.name] not in digests(file.read_bytes()):
             raise MigrationError(f"Applied migration has changed: {file.name}. Add a new migration instead.")
         if file.name not in applied:
             pending.append(file.name)

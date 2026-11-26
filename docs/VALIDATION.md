@@ -116,3 +116,7 @@ python -m pytest Backend/tests -q
 ```
 
 `ROUTING_SSL_MODE=disable` is for this disposable container only; production configuration rejects it.
+
+### Supabase migrations 09–14 applied (26 November 2026)
+
+The runner's read-only preview reported exactly 09–14 pending on PostgreSQL 17.6. Its checksum comparison now ignores LF/CRLF differences (migration 06 had been recorded with CRLF line endings and is identical apart from them); any real content change still stops the run. `--check` staged all six, passed the browser-role permission checks and the rollback-only account function checks, and rolled back; `--apply` then committed them in one transaction. A follow-up preview shows nothing pending and row-level security on every public table. Read-only checks through the application adapters confirmed reputation, platform settings and the SOS queue on Supabase, and that `resq_route`/`resq_route_blockers` are executable by the routing role but not by browser roles.
