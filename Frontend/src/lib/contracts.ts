@@ -169,6 +169,31 @@ const positionSchema = z.tuple([
   z.number().finite().min(-180).max(180),
   z.number().finite().min(-90).max(90),
 ]);
+const lineStringSchema = z.object({
+  type: z.literal("LineString"),
+  coordinates: z.array(positionSchema).min(2).max(100000),
+});
+// FR-09: the ordinary shortest route and the crises that block it.
+export const directRouteSchema = z.object({
+  route: lineStringSchema,
+  distance_m: z.number().positive(),
+  blocked: z.boolean(),
+  blockers: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      title_ur: z.string(),
+      category: z.string().nullable(),
+      severity: z.string().nullable(),
+      location: z.string().nullable(),
+      location_ur: z.string().nullable(),
+      radius_m: z.number(),
+      latitude: z.number(),
+      longitude: z.number(),
+    }),
+  ),
+});
+export type DirectRoute = z.infer<typeof directRouteSchema>;
 export const safeRouteFoundSchema = z.object({
   status: z.literal("SAFE_ROUTE_FOUND"),
   message: z.string(),
@@ -189,8 +214,11 @@ export const safeRouteFoundSchema = z.object({
   graph_version: z.number().int().nonnegative(),
   network: z.string(),
   source: z.string(),
+  direct: directRouteSchema.nullable().default(null),
 });
 export type SafeRouteFound = z.infer<typeof safeRouteFoundSchema>;
+/** What the map draws: the checked safe route and/or the ordinary route. */
+export type RouteView = { safe?: SafeRouteFound; direct?: DirectRoute };
 export const routingCoverageSchema = z.object({
   areas: z.array(
     z.object({
@@ -207,6 +235,7 @@ export const safeRouteResponseSchema = z.discriminatedUnion("status", [
     status: z.literal("NO_SAFE_ROUTE_FOUND"),
     message: z.string(),
     safe_route: z.null(),
+    direct: directRouteSchema.nullable().default(null),
   }),
 ]);
 

@@ -51,7 +51,7 @@ Verified incidents enter a **transactional outbox** in the same database transac
 
 ### Safety features
 
-- **Safe routing**: PostGIS/pgRouting computes road routes that exclude buffers around active hazards (Central Lahore network, 38,979 road segments; a 49 km route computed in about 0.6 s, inside the 2 s target). The result is drawn in green and spoken in the user's language.
+- **Safe routing**: PostGIS/pgRouting computes road routes that exclude buffers around active hazards (Central Lahore network, 38,979 road segments; a 49 km route computed in about 0.6 s, inside the 2 s target). The same request also computes the usual shortest route: if a crisis lies on it, the map shows it as a red dashed BLOCKED line naming the crisis, next to the green safe alternative with its extra distance; otherwise it says there is no crisis on the route. The result is spoken in the user's language. With the comparison the whole request took 0.15 s on the 49 km benchmark.
 - **SOS**: a 5-second cancel window prevents accidental alerts; GPS (or the last known location if GPS fails) goes to verified volunteers and administrators by push and into a responder queue where they acknowledge and resolve it. Lock-screen notifications never show names. ResQ states clearly that it does not dispatch emergency services.
 - **Shelters**: administrators maintain records; citizens search near them (20 km, widening to 50 and 100 km) with distances and directions.
 
@@ -82,7 +82,7 @@ Each data store has a SQLite twin for development and tests, behind the same rep
 | Measure | Result |
 | --- | --- |
 | Functional requirements | All 17 have a working implementation; external parts listed in §6 remain. |
-| Automated tests | 259 backend, 40 frontend unit and 68 browser tests passing (26 Nov 2026). |
+| Automated tests | 278 backend (including real PostGIS), 40 frontend unit and 70 browser tests passing (26 Nov 2026). |
 | Alert latency | A sample alert reached a WebSocket client in 0.90 s (target < 3 s; single measurement, not a load test). |
 | Routing | 49 km route over 9,860 edges with three hazards computed in 0.55–0.74 s (target < 2 s). |
 | Push security | Tests decrypt the encrypted push body with a simulated browser key and verify the VAPID signature. |

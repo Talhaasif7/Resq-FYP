@@ -949,5 +949,27 @@ export const messages = {
     "Every alert can be heard in English and Urdu, including its full description.",
     "ہر الرٹ مکمل تفصیل کے ساتھ انگریزی اور اردو میں سنا جا سکتا ہے۔",
   ],
+  usualRoute: ["Usual route", "معمول کا راستہ"],
+  safeAlternative: ["Safe alternative", "محفوظ متبادل راستہ"],
+  routePassesThrough: ["Passes through", "گزرتا ہے"],
+  routeLonger: ["{km} km longer", "{km} کلومیٹر لمبا"],
+  minutesShort: ["min", "منٹ"],
+  routeBlockedNotice: [
+    "Your route is blocked due to an active crisis. Alternative route suggested.",
+    "فعال بحران کی وجہ سے آپ کا راستہ بند ہے۔ متبادل راستہ تجویز کیا گیا ہے۔",
+  ],
+  noCrisisOnRoute: ["No active crises on your route.", "آپ کے راستے پر کوئی فعال بحران نہیں۔"],
+  routeEstimateNote: [
+    "Times are rough estimates at a typical city speed of 25 km/h, not live traffic.",
+    "وقت شہر کی عام رفتار 25 کلومیٹر فی گھنٹہ پر اندازہ ہے، لائیو ٹریفک نہیں۔",
+  ],
+  usualRouteBlockedMap: [
+    "Usual route — BLOCKED by an active crisis",
+    "معمول کا راستہ — فعال بحران کی وجہ سے بند",
+  ],
+  routeBlockedVoice: [
+    "Your usual route is blocked by {crisis}.",
+    "آپ کا معمول کا راستہ {crisis} کی وجہ سے بند ہے۔",
+  ],
 } as const satisfies Record<string, readonly [string, string]>;
 export type TranslationKey = keyof typeof messages;

@@ -97,3 +97,22 @@ Backend **248 passed** (16 optional database cases skipped), frontend **40 unit 
 ### Bilingual voice for every alert (26 November 2026)
 
 Backend **259 passed**, frontend **40 unit** and **68 browser** tests passed (typecheck, lint, format clean). Voice tests use a stand-in engine: scripts, number spelling, caching, the audio endpoint, pre-generation and the device-voice fallback are covered. **Not verified with the real models:** the English and Urdu speech models (`facebook/mms-tts-*`) could not be downloaded on the development network (about 20 KB/s), so Urdu translation quality, speech quality and synthesis time are untested. Machine-translated Urdu has not been reviewed by a person.
+
+### Usual route vs safe alternative, and a real database run (26 November 2026)
+
+All 14 migrations were applied to a disposable local PostgreSQL 16 + PostGIS 3.5 + pgRouting 3.7 container (Docker image `pgrouting/pgrouting:16-3.5-3.7.3`) with a small Supabase stand-in (`Backend/tests/fixtures/supabase_stub.sql`). This is the first execution of migrations 09–14. With the opt-in database tests enabled, the **whole backend suite passed (278 tests)**, including three new routing cases: a crisis on the usual road marks it BLOCKED and names the crisis while the safe route detours; a clear road reports no blockers and matches the safe route; with no safe path the blockage is still explained. A rollback-only SQL check confirmed the reputation triggers (+10 for a verified report, review counted), the SOS lifecycle defaults and one-open-SOS-per-person index, and admin settings.
+
+On the 9,860-edge, 49 km benchmark with three hazards on the straight road, the safe calculation took 0.07–0.10 s and the full request including the usual-route comparison 0.15 s (usual route 47.9 km, blocked by all three; safe alternative 49.1 km). Frontend: 40 unit and **70 browser** tests passed.
+
+To repeat locally:
+
+```powershell
+docker run -d --name resq-postgis-test -e POSTGRES_PASSWORD=resq-local-test -p 127.0.0.1:55432:5432 pgrouting/pgrouting:16-3.5-3.7.3
+Get-Content Backend/tests/fixtures/supabase_stub.sql | docker exec -i resq-postgis-test psql -U postgres
+Get-ChildItem Backend/app/db/migrations/*.sql | Sort-Object Name | ForEach-Object { Get-Content $_ | docker exec -i resq-postgis-test psql -v ON_ERROR_STOP=1 -U postgres }
+$env:RESQ_RUN_POSTGIS_TESTS='1'; $env:ROUTING_SSL_MODE='disable'; $env:ROUTING_DB_POOLER_HOST=''
+$env:DATABASE_URL='postgresql://postgres:resq-local-test@127.0.0.1:55432/postgres'
+python -m pytest Backend/tests -q
+```
+
+`ROUTING_SSL_MODE=disable` is for this disposable container only; production configuration rejects it.

@@ -1603,7 +1603,7 @@ test("every alert has English and Urdu voice that plays the server audio, with d
   await group.getByRole("button", { name: /Listen: اردو/ }).click();
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __played: string[] }).__played))
-    .toEqual([expect.stringMatching(new RegExp(`/api/v1/voice/incident/${report.id}/ur\.mp3$`))]);
+    .toEqual([expect.stringMatching(new RegExp(`/api/v1/voice/incident/${report.id}/ur[.]mp3$`))]);
   engine = false;
   await page.reload();
   await page.locator(".incident-row").first().click();

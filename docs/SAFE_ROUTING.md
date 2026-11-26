@@ -93,3 +93,22 @@ Use a staging/test database with migration privileges for integration tests. Bef
 These measurements are not a concurrency/capacity certification or an end-to-end API latency guarantee. The runtime 1.9-second application calculation deadline remains unchanged and fails closed with HTTP 504 when database/transport delays exceed it. Authentication, connection setup, session preparation and pool admission add separate latency. Native local API checks including session preparation/transport took approximately 1.7–3.0 seconds in observed runs. Measure deployed API and database latency together before making an end-to-end SLA claim.
 
 This feature plans paths on loaded roads and checks reported hazard buffers. It does not establish that every physical road is open, discover unreported hazards, provide live traffic/vehicle-clearance data, model OSM turn-restriction relations, or implement turn-by-turn instructions/ETA. Road datasets and incident lifecycle fields need operational maintenance. Follow local controls and official guidance; the interface labels green routes as checked against reports rather than certifying real-world safety.
+
+## Usual route vs safe alternative (FR-09)
+
+Migration 14 adds `public.resq_route(origin_lon, origin_lat, destination_lon, destination_lat, avoid_hazards)`. With `avoid_hazards=true` it is exactly the previous `resq_safe_route` calculation (which is now a wrapper around it); with `false` it returns the ordinary shortest road route (`ROUTE_FOUND`). `public.resq_route_blockers(route_geojson)` returns the active, non-exercise incidents whose hazard area (radius + 50 m, the same rule as the safe-route check) the route passes through, ordered along the route.
+
+`POST /routing/safe-route` now adds a `direct` object to both answers:
+
+```json
+"direct": {
+  "route": {"type": "LineString", "coordinates": [[74.3, 31.5], [74.32, 31.5]]},
+  "distance_m": 1903.4,
+  "blocked": true,
+  "blockers": [{"id": "…", "title": "Flood water on Ferozepur Road", "title_ur": "…", "category": "floods",
+                "severity": "critical", "location": "Ferozepur Road", "location_ur": "…", "radius_m": 500,
+                "latitude": 31.5, "longitude": 74.31}]
+}
+```
+
+`direct` is `null` when the comparison is unavailable (for example before migration 14 is applied, or if it exceeds its own 1.9 s budget); the safe route is unaffected because the comparison runs afterwards in a savepoint. The dashboard draws a blocked usual route as a red dashed line with the blocking crises marked, the safe alternative in green, and states "Your route is blocked due to an active crisis. Alternative route suggested." or "No active crises on your route." Travel times shown are rough estimates at 25 km/h, not live traffic.

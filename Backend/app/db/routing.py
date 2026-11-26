@@ -35,8 +35,9 @@ class RoutingDatabase:
                          port=port, database=unquote(parsed.path.lstrip("/") or "postgres"))
         self.engine = create_async_engine(url, pool_size=4, max_overflow=0, pool_timeout=0.1,
             pool_pre_ping=True, hide_parameters=True,
-            connect_args={"sslmode": "verify-full", "sslrootcert": settings.ROUTING_SSL_ROOT_CERT,
-                          "connect_timeout": 5, "prepare_threshold": None})
+            connect_args={"sslmode": settings.ROUTING_SSL_MODE, "connect_timeout": 5, "prepare_threshold": None,
+                          **({"sslrootcert": settings.ROUTING_SSL_ROOT_CERT}
+                             if settings.ROUTING_SSL_MODE == "verify-full" else {})})
         self.factory = async_sessionmaker(self.engine, expire_on_commit=False, autoflush=False)
 
     @asynccontextmanager

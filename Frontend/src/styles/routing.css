@@ -110,3 +110,32 @@
     }
   }
 }
+
+@layer components {
+  /* FR-09: usual route vs safe alternative. */
+  .route-comparison {
+    display: grid;
+    gap: 0.6rem;
+    margin-block: 0.75rem;
+  }
+  .route-option {
+    display: flex;
+    gap: 0.6rem;
+    align-items: flex-start;
+    padding: 0.7rem 0.8rem;
+    border-radius: 0.75rem;
+    border: 1px solid hsl(var(--border));
+  }
+  .route-option.blocked {
+    border-color: hsl(var(--alert) / 0.55);
+    background: hsl(var(--alert) / 0.07);
+  }
+  .route-option.safe {
+    border-color: hsl(152 70% 28% / 0.5);
+    background: hsl(152 70% 28% / 0.07);
+  }
+  .route-option p,
+  .route-option small {
+    margin: 0.15rem 0 0;
+  }
+}

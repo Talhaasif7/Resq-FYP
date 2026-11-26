@@ -47,6 +47,30 @@ class MultiPolygon(BaseModel):
     coordinates: list[list[list[Position]]]
 
 
+class RouteBlocker(BaseModel):
+    """An active crisis whose hazard area the ordinary route passes through."""
+    model_config = ConfigDict(extra="ignore")
+    id: str
+    title: str
+    title_ur: str
+    category: str | None = None
+    severity: str | None = None
+    location: str | None = None
+    location_ur: str | None = None
+    radius_m: float
+    latitude: float
+    longitude: float
+
+
+class DirectRoute(BaseModel):
+    """FR-09: the ordinary shortest road route and whether a crisis blocks it."""
+    model_config = ConfigDict(extra="forbid")
+    route: LineString
+    distance_m: float = Field(gt=0, le=60000, allow_inf_nan=False)
+    blocked: bool
+    blockers: list[RouteBlocker]
+
+
 class SafeRouteFound(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["SAFE_ROUTE_FOUND"]
@@ -62,6 +86,7 @@ class SafeRouteFound(BaseModel):
     graph_version: int = Field(ge=0)
     network: str
     source: str
+    direct: DirectRoute | None = None
 
 
 class NoSafeRoute(BaseModel):
@@ -69,6 +94,7 @@ class NoSafeRoute(BaseModel):
     status: Literal["NO_SAFE_ROUTE_FOUND"] = "NO_SAFE_ROUTE_FOUND"
     message: str = NO_ROUTE_MESSAGE
     safe_route: None = None
+    direct: DirectRoute | None = None
 
 
 SafeRouteResponse = Annotated[SafeRouteFound | NoSafeRoute, Field(discriminator="status")]

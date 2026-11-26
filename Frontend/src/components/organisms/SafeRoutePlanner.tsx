@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { LocateFixed, Loader2, MapPin, Route, ShieldCheck, Volume2, X } from "lucide-react";
+import {
+  LocateFixed,
+  Loader2,
+  MapPin,
+  OctagonAlert,
+  Route,
+  ShieldCheck,
+  Volume2,
+  X,
+} from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { api, ApiError } from "@/lib/api";
@@ -11,12 +20,16 @@ import {
   safeRouteInputSchema,
   safeRouteResponseSchema,
   routingCoverageSchema,
+  type DirectRoute,
   type RouteCoordinate,
+  type RouteView,
   type SafeRouteFound,
 } from "@/lib/contracts";
 
 export type RoutePick = "origin" | "destination" | null;
 const routeVoice = Symbol("route-voice");
+/** Typical city driving speed used only to give a rough time estimate. */
+const ESTIMATE_KMH = 25;
 export default function SafeRoutePlanner({
   onRoute,
   onPick,
@@ -26,7 +39,7 @@ export default function SafeRoutePlanner({
   reportEpoch,
   readOnly = false,
 }: {
-  onRoute: (route: SafeRouteFound | undefined) => void;
+  onRoute: (route: RouteView | undefined) => void;
   onPick: (point: RoutePick) => void;
   onLoadMap: () => void;
   onCoverage: (bounds: [number, number, number, number]) => void;
@@ -77,9 +90,29 @@ export default function SafeRoutePlanner({
     Date.parse(success.expires_at) > Date.now()
       ? success
       : undefined;
+  const noRoute = !!request && !route.isFetching && route.data?.status === "NO_SAFE_ROUTE_FOUND";
+  // The ordinary route travels with whichever answer is current, so a blocked
+  // route is still shown (and explained) when no safe alternative exists.
+  const direct: DirectRoute | undefined =
+    (current?.direct ??
+      (noRoute && route.data?.status === "NO_SAFE_ROUTE_FOUND" ? route.data.direct : null)) ||
+    undefined;
+  const view = current || direct ? { safe: current, direct } : undefined;
+  const viewKey = view ? `${current?.checked_at ?? ""}|${direct?.distance_m ?? ""}` : "";
   useEffect(() => {
-    onRoute(current);
-  }, [current, onRoute]);
+    onRoute(view);
+    // viewKey identifies the content; the object itself is rebuilt each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey, onRoute]);
+  const number = (value: number) =>
+    new Intl.NumberFormat(isUrdu ? "ur-PK" : "en-PK", { maximumFractionDigits: 1 }).format(value);
+  const minutes = (metres: number) =>
+    number(Math.max(1, Math.round((metres / 1000 / ESTIMATE_KMH) * 60)));
+  const blockerName = (item: DirectRoute["blockers"][number]) => {
+    const title = isUrdu ? item.title_ur : item.title;
+    const place = isUrdu ? item.location_ur : item.location;
+    return place ? `${title} (${place})` : title;
+  };
   // FR-08: spoken guidance in the selected language when a new route is checked.
   const [voiceNote, setVoiceNote] = useState("");
   const spokenFor = useRef<object>();
@@ -94,8 +127,13 @@ export default function SafeRoutePlanner({
       setVoiceNote(t("voiceUnavailable"));
       return;
     }
+    const blockedText =
+      direct?.blocked && direct.blockers[0]
+        ? t("routeBlockedVoice").replace("{crisis}", blockerName(direct.blockers[0])) + " "
+        : "";
     const text = found
-      ? t("routeVoice")
+      ? blockedText +
+        t("routeVoice")
           .replace(
             "{km}",
             new Intl.NumberFormat(isUrdu ? "ur-PK" : "en-PK", { maximumFractionDigits: 1 }).format(
@@ -103,7 +141,7 @@ export default function SafeRoutePlanner({
             ),
           )
           .replace("{n}", String(found.hazards.coordinates.length))
-      : t("noSafeRoute");
+      : blockedText + t("noSafeRoute");
     const speech = new SpeechSynthesisUtterance(text);
     speech.voice = voice;
     speech.lang = voice.lang;
@@ -115,7 +153,6 @@ export default function SafeRoutePlanner({
       setVoiceNote(t("voiceFailed"));
     }
   };
-  const noRoute = !!request && !route.isFetching && route.data?.status === "NO_SAFE_ROUTE_FOUND";
   useEffect(() => {
     if (!request || spokenFor.current === request || (!current && !noRoute)) return;
     spokenFor.current = request;
@@ -298,6 +335,52 @@ export default function SafeRoutePlanner({
               {t("noSafeRoute")}
             </p>
           )}
+        {direct && (current || noRoute) && (
+          <div className="route-comparison" role="status" aria-live="polite">
+            {direct.blocked ? (
+              <>
+                <p className="notice warning">{t("routeBlockedNotice")}</p>
+                <div className="route-option blocked">
+                  <OctagonAlert size={18} aria-hidden="true" />
+                  <div>
+                    <strong>
+                      {t("usualRoute")}{" "}
+                      <span className="status-badge critical">{t("blocked")}</span>
+                    </strong>
+                    <p>
+                      {number(direct.distance_m / 1000)} {t("kilometres")} · ≈{" "}
+                      {minutes(direct.distance_m)} {t("minutesShort")}
+                    </p>
+                    <small>
+                      {t("routePassesThrough")}:{" "}
+                      {direct.blockers.slice(0, 3).map(blockerName).join("، ")}
+                    </small>
+                  </div>
+                </div>
+                {current && (
+                  <div className="route-option safe">
+                    <ShieldCheck size={18} aria-hidden="true" />
+                    <div>
+                      <strong>
+                        {t("safeAlternative")}{" "}
+                        <span className="status-badge success">{t("clear")}</span>
+                      </strong>
+                      <p>
+                        {number(current.distance_m / 1000)} {t("kilometres")} · ≈{" "}
+                        {minutes(current.distance_m)} {t("minutesShort")}
+                        {current.distance_m - direct.distance_m > 50 &&
+                          ` · ${t("routeLonger").replace("{km}", number((current.distance_m - direct.distance_m) / 1000))}`}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="notice">{t("noCrisisOnRoute")}</p>
+            )}
+            <small className="field-note">{t("routeEstimateNote")}</small>
+          </div>
+        )}
         {current && (
           <div className="route-result" role="status">
             <ShieldCheck size={19} />

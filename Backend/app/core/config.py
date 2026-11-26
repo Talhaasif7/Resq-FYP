@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     ROUTING_DB_POOLER_HOST: str = ""
     ROUTING_SSL_ROOT_CERT: str = str(BASE_DIR / "config" / "supabase-root-ca.crt")
     ROUTING_STATEMENT_TIMEOUT_MS: int = 1600
+    # "disable" only for a disposable local test database; production requires verify-full.
+    ROUTING_SSL_MODE: Literal["verify-full", "disable"] = "verify-full"
     ENABLE_ML_MODELS: bool = False
     # Server-side English + Urdu voice for every alert (local models, ~600 MB download once).
     ENABLE_VOICE_MODELS: bool = True
@@ -64,6 +66,8 @@ class Settings(BaseSettings):
         if self.ENVIRONMENT == "production":
             if not self.REDIS_URL.startswith(("redis://", "rediss://")):
                 raise ValueError("Production requires a Redis URL for distributed rate limiting")
+            if self.ROUTING_SSL_MODE != "verify-full":
+                raise ValueError("Production routing requires verified TLS")
             if not self.ROUTING_ENABLED or not self.DATABASE_URL:
                 raise ValueError("Production health requires an enabled PostGIS routing database")
             if self.REPORT_STORE != "supabase" or not self.SUPABASE_SERVICE_ROLE_KEY or not self.SUPABASE_ANON_KEY:

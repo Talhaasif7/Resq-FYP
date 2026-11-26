@@ -28,6 +28,11 @@ REQUEST = {"origin": {"latitude": 31.5, "longitude": 74.3},
 NO_ROUTE = {"status": "NO_SAFE_ROUTE_FOUND", "message": "No safe alternative route found. Please stay in place and await updates.", "safe_route": None}
 
 
+def without_direct(route):
+    """The fixed no-route contract; the ordinary-route comparison is checked separately."""
+    return {key: value for key, value in route.model_dump().items() if key != "direct"}
+
+
 def found_payload():
     now = datetime.now(timezone.utc)
     return {"status": "SAFE_ROUTE_FOUND", "message": "Route avoids currently reported hazard zones.",
@@ -61,7 +66,7 @@ def test_no_safe_route_found_fallback_has_exact_contract(client, citizen, route_
     route_session.execute.return_value = Mock(scalar_one=lambda: NO_ROUTE)
     response = client.post(ENDPOINT, json=REQUEST)
     assert response.status_code == 200
-    assert response.json() == NO_ROUTE
+    assert response.json() == {**NO_ROUTE, "direct": None}
 
 
 def test_unapproved_and_guest_accounts_cannot_request_private_routes(app, client, route_session):
@@ -193,7 +198,7 @@ def test_postgis_origin_in_hazard_returns_no_safe_route():
         await seed_network(session)
         await seed_hazard(session,74.3,31.5)
         route = await calculate(session)
-        assert route.model_dump() == NO_ROUTE
+        assert without_direct(route) == NO_ROUTE
     run_spatial(scenario)
 
 
@@ -205,7 +210,7 @@ def test_postgis_surrounded_origin_has_no_path_even_outside_individual_zones():
         for i in range(8):
             await seed_hazard(session,74.3+0.0105*cos(i*pi/4),31.5+0.009*sin(i*pi/4),status="ACTIVE")
         route=await calculate(session)
-        assert route.model_dump() == NO_ROUTE
+        assert without_direct(route) == NO_ROUTE
     run_spatial(scenario)
 
 
@@ -227,7 +232,7 @@ def test_postgis_respects_one_way_edges():
     async def scenario(session):
         await seed_network(session,oneway=True)
         route=await calculate(session,{"origin":REQUEST["destination"],"destination":REQUEST["origin"]})
-        assert route.model_dump()==NO_ROUTE
+        assert without_direct(route) == NO_ROUTE
     run_spatial(scenario)
 
 
@@ -298,15 +303,63 @@ def test_postgis_50km_spatial_calculation_budget():
         query="SELECT public.resq_safe_route(:olon,:olat,:dlon,:dlat)"
         durations=[]
         round_trips=[]
+        # SERIALIZE (output cost) exists from PostgreSQL 17, which Supabase runs.
+        version=int((await session.execute(text("SHOW server_version_num"))).scalar_one())
+        explain="EXPLAIN (ANALYZE,SERIALIZE TEXT,FORMAT JSON) " if version>=170000 else "EXPLAIN (ANALYZE,FORMAT JSON) "
         for _ in range(3):
             start=perf_counter()
-            plan=(await session.execute(text("EXPLAIN (ANALYZE,SERIALIZE TEXT,FORMAT JSON) "+query),parameters)).scalar_one()[0]
+            plan=(await session.execute(text(explain+query),parameters)).scalar_one()[0]
             round_trips.append(perf_counter()-start)
             durations.append((plan["Planning Time"]+plan["Execution Time"])/1000)
             assert plan["Plan"]["Actual Rows"]==1
         route=route_adapter.validate_python((await session.execute(text(query),parameters)).scalar_one())
         assert route.status=="SAFE_ROUTE_FOUND" and 47000<route.distance_m<50000
         assert max(durations)<2.0
+        # Whole request: safe route plus the usual-route comparison (FR-09).
+        start=perf_counter()
+        compared=await calculate_safe_route(data,session)
+        comparison_seconds=perf_counter()-start
+        assert compared.direct is not None and compared.direct.blocked and len(compared.direct.blockers)==3
+        assert compared.direct.distance_m<=compared.distance_m
         print(json.dumps({"routing_spatial_seconds":durations,"query_round_trip_seconds":round_trips,
-                          "edges":9860,"distance_m":route.distance_m}))
+                          "with_comparison_seconds":comparison_seconds,
+                          "edges":9860,"distance_m":route.distance_m,"usual_distance_m":compared.direct.distance_m}))
+    run_spatial(scenario)
+
+
+@POSTGIS
+def test_postgis_blocked_usual_route_is_reported_with_its_crisis_and_alternative():
+    async def scenario(session):
+        await seed_network(session)
+        await seed_hazard(session)  # on the short bottom road
+        route = await calculate(session)
+        assert route.status == "SAFE_ROUTE_FOUND" and route.direct is not None
+        assert route.direct.blocked and len(route.direct.blockers) == 1
+        assert route.direct.blockers[0].title == "Reported hazard"
+        # The usual route is the short bottom road; the safe alternative detours north.
+        assert all(lat < 31.501 for lon, lat in route.direct.route.coordinates)
+        assert route.direct.distance_m < route.distance_m
+        assert any(lat > 31.51 for lon, lat in route.safe_route.coordinates)
+    run_spatial(scenario)
+
+
+@POSTGIS
+def test_postgis_clear_usual_route_matches_the_safe_route():
+    async def scenario(session):
+        await seed_network(session)
+        route = await calculate(session)
+        assert route.status == "SAFE_ROUTE_FOUND" and route.direct is not None
+        assert not route.direct.blocked and route.direct.blockers == []
+        assert abs(route.direct.distance_m - route.distance_m) < 1
+    run_spatial(scenario)
+
+
+@POSTGIS
+def test_postgis_no_safe_route_still_explains_the_blocked_usual_route():
+    async def scenario(session):
+        await seed_network(session)
+        await seed_hazard(session, 74.3, 31.5)  # covers the origin
+        route = await calculate(session)
+        assert without_direct(route) == NO_ROUTE
+        assert route.direct is not None and route.direct.blocked
     run_spatial(scenario)

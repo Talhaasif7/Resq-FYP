@@ -16,7 +16,7 @@ ResQ lets citizens report incidents with location, photos and voice notes; indep
 | Live crisis feed and map | Verified incidents with category/search filters, Leaflet map, WebSocket updates with polling fallback, bilingual emergency toasts. |
 | Reporting | Bilingual text, severity, GPS or map location, photos, short videos and voice notes (private evidence). |
 | Verification | Advisory NLP score with Roman Urdu/Urdu normalization and duplicate detection (cross-language), an admin-configurable suspicious threshold, independent volunteer review, reporter reputation (+10 verified / −5 rejected) and volunteer badges. |
-| Safe routing | PostGIS/pgRouting routes that avoid reported hazard buffers (Central Lahore road network), spoken route guidance in English or Urdu. |
+| Safe routing | Usual route vs safe alternative from source to destination: if a crisis blocks the usual route it is drawn as a red dashed BLOCKED line with the crisis named, and the PostGIS/pgRouting alternative that avoids all hazard areas is drawn in green with distance and extra distance (Central Lahore road network); spoken guidance in English or Urdu. |
 | Shelters | Admin-maintained directory, "Shelters near me" (20 → 50 → 100 km), distances, directions, capacity status. |
 | SOS | 5-second cancel window, GPS or last-known location, push to verified volunteers and admins, responder queue with acknowledge/resolve. ResQ does not dispatch emergency services. |
 | Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts, SOS, review and KYC reminders; server-generated English and Urdu voice for every alert's full description (device voice as fallback). |
@@ -88,7 +88,7 @@ The frontend reads `VITE_API_URL` (default `http://localhost:8000`). Google sign
 
 ### Database migrations
 
-For Supabase, review and apply `Backend/app/db/migrations/01_initial_schema.sql` through `13_app_settings.sql` with the controlled runner, which stages and rolls back with `--check` and changes nothing without `--apply`:
+For Supabase, review and apply `Backend/app/db/migrations/01_initial_schema.sql` through `14_route_comparison.sql` with the controlled runner, which stages and rolls back with `--check` and changes nothing without `--apply`:
 
 ```powershell
 pip install -r Backend/requirements-admin.txt
@@ -103,8 +103,9 @@ python Backend/scripts/migrate_supabase.py --apply
 | 11 | Reporter reputation and volunteer review counts (triggers). |
 | 12 | SOS lifecycle (`active` → `acknowledged` → `resolved`/`cancelled`). Until applied, SOS still records the location using the original schema. |
 | 13 | Administrator platform settings (suspicious threshold). |
+| 14 | Usual-route vs safe-alternative comparison: blocked-route detection and the crises causing it. |
 
-Migrations 09–13 are prepared but not yet applied to the connected Supabase project.
+Migrations 09–14 are prepared but not yet applied to the connected Supabase project.
 
 Optional ML models:
 
@@ -127,7 +128,7 @@ npm run build
 npm run test:e2e
 ```
 
-Latest results: 259 backend tests, 40 frontend unit tests and 68 browser tests pass. Browser tests use mocked API responses, except the live-simulator spec, which needs the API running. See [the validation record](docs/VALIDATION.md).
+Latest results: 278 backend tests (with the real-database tests), 40 frontend unit tests and 70 browser tests pass. Browser tests use mocked API responses, except the live-simulator spec, which needs the API running. See [the validation record](docs/VALIDATION.md).
 
 ## Operational scope and limits
 

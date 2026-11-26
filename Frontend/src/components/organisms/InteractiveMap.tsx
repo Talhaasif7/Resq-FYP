@@ -13,7 +13,7 @@ import {
 } from "react-leaflet";
 import { useEffect } from "react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import type { Crisis, RouteCoordinate, SafeRouteFound } from "@/lib/contracts";
+import type { Crisis, RouteCoordinate, RouteView } from "@/lib/contracts";
 import type { RoutePick } from "./SafeRoutePlanner";
 import "leaflet/dist/leaflet.css";
 
@@ -53,12 +53,12 @@ function RoutingLayer({
   onPick,
   coverageBounds,
 }: {
-  route?: SafeRouteFound;
+  route?: RouteView;
   picking?: RoutePick;
   onPick?: (coordinate: RouteCoordinate) => void;
   coverageBounds?: [number, number, number, number];
 }) {
-  const { t } = useTranslation();
+  const { t, isUrdu } = useTranslation();
   const map = useMapEvents({
     click: (event) => {
       if (picking) onPick?.({ latitude: event.latlng.lat, longitude: event.latlng.lng });
@@ -82,11 +82,17 @@ function RoutingLayer({
   }, [map, coverageBounds]);
   useEffect(() => {
     if (!route) return;
-    const signature = JSON.stringify(route.safe_route.coordinates);
+    // Fit both lines so the blocked usual route and its detour are visible together.
+    const coordinates = [
+      ...(route.safe?.safe_route.coordinates ?? []),
+      ...(route.direct?.blocked ? route.direct.route.coordinates : []),
+    ];
+    if (!coordinates.length) return;
+    const signature = JSON.stringify(coordinates);
     if (signature !== lastGeometry.current) {
       lastGeometry.current = signature;
       map.fitBounds(
-        route.safe_route.coordinates.map(([lon, lat]) => [lat, lon] as [number, number]),
+        coordinates.map(([lon, lat]) => [lat, lon] as [number, number]),
         {
           padding: [30, 30],
           maxZoom: 16,
@@ -103,31 +109,70 @@ function RoutingLayer({
       });
   }, [map, picking]);
   if (!route) return null;
-  const positions = route.safe_route.coordinates.map(
+  const blocked = route.direct?.blocked ? route.direct : undefined;
+  const blockedPositions = blocked?.route.coordinates.map(
     ([lon, lat]) => [lat, lon] as [number, number],
   );
+  const safe = route.safe;
+  const positions =
+    safe?.safe_route.coordinates.map(([lon, lat]) => [lat, lon] as [number, number]) ??
+    blockedPositions ??
+    [];
+  if (!positions.length) return null;
   return (
     <>
-      <GeoJSON
-        key={`${route.hazard_version}-${route.checked_at}`}
-        data={route.hazards}
-        style={{ color: "#b42335", fillColor: "#b42335", fillOpacity: 0.16, weight: 2 }}
-      >
-        <Tooltip>{t("hazardZones")}</Tooltip>
-      </GeoJSON>
-      <Polyline
-        positions={positions}
-        interactive={false}
-        pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.95 }}
-      />
-      <Polyline
-        positions={positions}
-        pathOptions={{ color: "#087f43", weight: 5, opacity: 1, className: "safe-route-line" }}
-      >
-        <Tooltip permanent direction="top">
-          {t("mapCheckedRoute")}
-        </Tooltip>
-      </Polyline>
+      {blocked && blockedPositions && (
+        <>
+          <Polyline
+            positions={blockedPositions}
+            pathOptions={{
+              color: "#b42335",
+              weight: 5,
+              opacity: 0.9,
+              dashArray: "10 8",
+              className: "blocked-route-line",
+            }}
+          >
+            <Tooltip sticky>{t("usualRouteBlockedMap")}</Tooltip>
+          </Polyline>
+          {blocked.blockers.map((item) => (
+            <CircleMarker
+              key={item.id}
+              center={[item.latitude, item.longitude]}
+              radius={9}
+              pathOptions={{ color: "#ffffff", weight: 3, fillColor: "#b42335", fillOpacity: 1 }}
+            >
+              <Tooltip>{isUrdu ? item.title_ur : item.title}</Tooltip>
+            </CircleMarker>
+          ))}
+        </>
+      )}
+      {safe && (
+        <GeoJSON
+          key={`${safe.hazard_version}-${safe.checked_at}`}
+          data={safe.hazards}
+          style={{ color: "#b42335", fillColor: "#b42335", fillOpacity: 0.16, weight: 2 }}
+        >
+          <Tooltip>{t("hazardZones")}</Tooltip>
+        </GeoJSON>
+      )}
+      {safe && (
+        <Polyline
+          positions={positions}
+          interactive={false}
+          pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.95 }}
+        />
+      )}
+      {safe && (
+        <Polyline
+          positions={positions}
+          pathOptions={{ color: "#087f43", weight: 5, opacity: 1, className: "safe-route-line" }}
+        >
+          <Tooltip permanent direction="top">
+            {t("mapCheckedRoute")}
+          </Tooltip>
+        </Polyline>
+      )}
       <CircleMarker
         center={positions[0]!}
         radius={7}
@@ -173,7 +218,7 @@ export default function InteractiveMap({
   crises?: Crisis[];
   selected?: Crisis;
   onSelect?: (crisis: Crisis) => void;
-  safeRoute?: SafeRouteFound;
+  safeRoute?: RouteView;
   picking?: RoutePick;
   onPick?: (coordinate: RouteCoordinate) => void;
   coverageBounds?: [number, number, number, number];

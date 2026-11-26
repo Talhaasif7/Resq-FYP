@@ -47,7 +47,7 @@ import {
   type Category,
   type Crisis,
   type Verification,
-  type SafeRouteFound,
+  type RouteView,
   type RouteCoordinate,
 } from "@/lib/contracts";
 
@@ -68,7 +68,7 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
   const [selected, setSelected] = useState<Crisis>();
   const [details, setDetails] = useState<Crisis>();
   const [analysis, setAnalysis] = useState<Verification>();
-  const [safeRoute, setSafeRoute] = useState<SafeRouteFound>();
+  const [safeRoute, setSafeRoute] = useState<RouteView>();
   const [routePick, setRoutePick] = useState<RoutePick>(null);
   const [routeCoverage, setRouteCoverage] = useState<[number, number, number, number]>();
   const [pickedRoutePoint, setPickedRoutePoint] = useState<{

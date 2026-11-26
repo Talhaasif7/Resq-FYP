@@ -302,3 +302,114 @@ test("a new safe route is spoken once in the selected language and can be replay
   await page.getByRole("button", { name: "Read route aloud" }).click();
   await expect.poll(async () => (await spoken()).length).toBe(2);
 });
+
+test("a crisis on the usual route marks it BLOCKED in red and shows the safe alternative", async ({
+  page,
+}) => {
+  await setup(page);
+  const blocked = {
+    route: {
+      type: "LineString",
+      coordinates: [
+        [74.3, 31.5],
+        [74.31, 31.5],
+        [74.32, 31.5],
+      ],
+    },
+    distance_m: 1903,
+    blocked: true,
+    blockers: [
+      {
+        id: "b0b0b0b0-0000-4000-8000-000000000001",
+        title: "Flood water on Ferozepur Road",
+        title_ur: "فیروزپور روڈ پر سیلابی پانی",
+        category: "floods",
+        severity: "critical",
+        location: "Ferozepur Road",
+        location_ur: "فیروزپور روڈ",
+        radius_m: 500,
+        latitude: 31.5,
+        longitude: 74.31,
+      },
+    ],
+  };
+  let clear = false;
+  await page.route("**/routing/safe-route", (route) =>
+    route.fulfill({
+      json: {
+        ...routePayload(60000),
+        direct: clear ? { ...blocked, blocked: false, blockers: [], distance_m: 5200 } : blocked,
+      },
+    }),
+  );
+  await page.goto("/dashboard/route");
+  await fillRoute(page);
+  await page.getByRole("button", { name: "Find a hazard-aware route", exact: true }).click();
+  await expect(
+    page.getByText("Your route is blocked due to an active crisis. Alternative route suggested."),
+  ).toBeVisible();
+  await expect(page.locator(".route-comparison")).toContainText("Usual route");
+  await expect(page.locator(".route-comparison")).toContainText(
+    "Passes through: Flood water on Ferozepur Road (Ferozepur Road)",
+  );
+  await expect(page.locator(".route-comparison")).toContainText("3.3 km longer");
+  await expect(page.locator(".blocked-route-line")).toHaveCount(1);
+  await expect(page.locator(".blocked-route-line")).toHaveAttribute("stroke-dasharray", "10 8");
+  await expect(page.locator(".safe-route-line")).toHaveCount(1);
+  await accessible(page);
+  await page.screenshot({ path: "test-results/blocked-route-comparison.png", fullPage: true });
+
+  clear = true;
+  await page.getByRole("button", { name: "Clear route", exact: true }).click();
+  await page.getByRole("button", { name: "Find a hazard-aware route", exact: true }).click();
+  await expect(page.getByText("No active crises on your route.")).toBeVisible();
+  await expect(page.locator(".blocked-route-line")).toHaveCount(0);
+});
+
+test("when no safe path exists the blocked usual route is still shown and explained", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.route("**/routing/safe-route", (route) =>
+    route.fulfill({
+      json: {
+        status: "NO_SAFE_ROUTE_FOUND",
+        message: "No safe alternative route found. Please stay in place and await updates.",
+        safe_route: null,
+        direct: {
+          route: {
+            type: "LineString",
+            coordinates: [
+              [74.3, 31.5],
+              [74.32, 31.5],
+            ],
+          },
+          distance_m: 1903,
+          blocked: true,
+          blockers: [
+            {
+              id: "b0b0b0b0-0000-4000-8000-000000000002",
+              title: "Road closed by protest",
+              title_ur: "احتجاج کی وجہ سے سڑک بند",
+              category: "security",
+              severity: "high",
+              location: null,
+              location_ur: null,
+              radius_m: 500,
+              latitude: 31.5,
+              longitude: 74.3,
+            },
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto("/dashboard/route");
+  await fillRoute(page);
+  await page.getByRole("button", { name: "Find a hazard-aware route", exact: true }).click();
+  await expect(page.locator(".route-comparison")).toContainText(
+    "Passes through: Road closed by protest",
+  );
+  await expect(page.locator(".blocked-route-line")).toHaveCount(1);
+  await expect(page.locator(".safe-route-line")).toHaveCount(0);
+});
