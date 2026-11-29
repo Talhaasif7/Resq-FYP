@@ -1,6 +1,18 @@
 import { z } from "zod";
 
-export const categorySchema = z.enum(["floods", "earthquakes", "security"]);
+export const categorySchema = z.enum([
+  "floods",
+  "earthquakes",
+  "security",
+  "fire",
+  "protest",
+  "roadblock",
+  "landslide",
+  "smog",
+  "heatwave",
+  "other",
+]);
+export const CATEGORIES = categorySchema.options;
 export const severitySchema = z.enum(["moderate", "high", "critical"]);
 export const crisisSchema = z.object({
   id: z.string(),
@@ -19,6 +31,9 @@ export const crisisSchema = z.object({
   longitude: z.number().min(-180).max(180),
   source: z.enum(["community", "official", "demo"]),
   status: z.enum(["pending", "suspicious", "verified", "rejected"]),
+  expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+  hazardRadiusM: z.number().int().nullable().optional(),
+  aiFlagged: z.boolean().optional(),
 });
 export type Crisis = z.infer<typeof crisisSchema>;
 export type Category = z.infer<typeof categorySchema>;

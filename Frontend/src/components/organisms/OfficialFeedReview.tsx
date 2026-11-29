@@ -1,3 +1,4 @@
+import { CATEGORIES } from "@/lib/contracts";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -148,9 +149,11 @@ function FeedCard({ record }: { record: Record }) {
             <label>
               {t("category")}
               <select name="category" defaultValue={rawText(record, "category") || "floods"}>
-                <option value="floods">{t("floods")}</option>
-                <option value="earthquakes">{t("earthquakes")}</option>
-                <option value="security">{t("security")}</option>
+                {CATEGORIES.map((item) => (
+                  <option key={item} value={item}>
+                    {t(item)}
+                  </option>
+                ))}
               </select>
             </label>
             <label>

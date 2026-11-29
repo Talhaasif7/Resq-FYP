@@ -67,8 +67,10 @@ def document(user_id: UUID, response: Response, access: AccountAccess = Depends(
 
 
 @router.post("/{user_id}/decision", response_model=AccountView)
-def decide(user_id: UUID, data: AccountDecision, response: Response, access: AccountAccess = Depends(get_account_reviewer),
-           repository: AccountRepository = Depends(get_account_repository)):
+def decide(user_id: UUID, data: AccountDecision, response: Response, background: BackgroundTasks,
+           access: AccountAccess = Depends(get_account_reviewer),
+           repository: AccountRepository = Depends(get_account_repository),
+           notifications: NotificationRepository = Depends(get_notification_repository)):
     if not access.view.is_admin and data.grant_reviewer:
         raise HTTPException(403, "Only administrators can delegate reviewer access.")
     record = repository.get(str(user_id))
@@ -80,6 +82,9 @@ def decide(user_id: UUID, data: AccountDecision, response: Response, access: Acc
         raise HTTPException(409, str(exc)) from None
     # Response does not expose the applicant's document or identity number.
     record = repository.get(str(user_id))
+    from app.services.account_notices import notify_decision
+    background.add_task(notify_decision, notifications, str(user_id), record.email, record.status == "approved",
+                        record.application.role == "volunteer", record.decision_reason)
     response.headers["Cache-Control"] = "no-store"
     return AccountView(user_id=str(user_id), email=record.email, full_name=record.application.full_name,
                        city=record.application.city, phone=record.application.phone, role=record.application.role,

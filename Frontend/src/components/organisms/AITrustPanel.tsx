@@ -1,6 +1,7 @@
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import type { Verification } from "@/lib/contracts";
+import TrustStats from "./TrustStats";
 
 export default function AITrustPanel({ result }: { result?: Verification }) {
   const { t } = useTranslation();
@@ -51,6 +52,7 @@ export default function AITrustPanel({ result }: { result?: Verification }) {
           <p>{t("waitingAnalysisNote")}</p>
         </div>
       )}
+      <TrustStats />
       <p className="field-note">{t("analysisNote")}</p>
     </section>
   );

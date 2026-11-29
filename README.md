@@ -15,11 +15,12 @@ ResQ lets citizens report incidents with location, photos and voice notes; indep
 | Accounts | Email/password and Google sign-in, email verification, independent account approval, private volunteer KYC (CNIC document), five-attempt lockout. |
 | Live crisis feed and map | Verified incidents with category/search filters, Leaflet map, WebSocket updates with polling fallback, bilingual emergency toasts. |
 | Reporting | Bilingual text, severity, GPS or map location, photos, short videos and voice notes (private evidence). |
+| Crisis lifecycle | Ten categories (floods, earthquakes, security, fire, protest, road blockage, landslide, smog, heatwave, other). A verified crisis stays active for a category period (e.g. fire 12 h, flood 48 h); verified volunteers and admins can extend it or mark it resolved, after which it leaves the feed and stops blocking routes. Reviewers set the affected area used by routing; smog and heatwave never close roads. |
 | Verification | Advisory NLP score with Roman Urdu/Urdu normalization and duplicate detection (cross-language), an admin-configurable suspicious threshold, independent volunteer review, reporter reputation (+10 verified / −5 rejected) and volunteer badges. |
 | Safe routing | Usual route vs safe alternative from source to destination: if a crisis blocks the usual route it is drawn as a red dashed BLOCKED line with the crisis named, and the PostGIS/pgRouting alternative that avoids all hazard areas is drawn in green with distance and extra distance (Central Lahore road network); spoken guidance in English or Urdu. |
 | Shelters | Admin-maintained directory, "Shelters near me" (20 → 50 → 100 km), distances, directions, capacity status. |
 | SOS | 5-second cancel window, GPS or last-known location, push to verified volunteers and admins, responder queue with acknowledge/resolve. ResQ does not dispatch emergency services. |
-| Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts, SOS, review and KYC reminders; server-generated English and Urdu voice for every alert's full description (device voice as fallback). |
+| Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts (all of Pakistan or within 50 km of a rounded location), SOS, review and KYC reminders, and the applicant's review decision (also by email); server-generated English and Urdu voice for every alert's full description (device voice as fallback). |
 | Official advisories | NDMA alerts and advisories and PDMA Sindh advisories read from their public websites, plus PMD CAP, shown as unreviewed source advisories and queued for admin review. |
 | Community | Public Q&A with votes and verified answers, per-incident live chat with presence and reconnect queueing, multilingual moderation (abuse, threats, CNIC numbers, donation fraud, links). |
 | Offline and install | Last alerts and shelters readable offline, installable web app (manifest + service worker). |
@@ -88,7 +89,7 @@ The frontend reads `VITE_API_URL` (default `http://localhost:8000`). Google sign
 
 ### Database migrations
 
-For Supabase, review and apply `Backend/app/db/migrations/01_initial_schema.sql` through `14_route_comparison.sql` with the controlled runner, which stages and rolls back with `--check` and changes nothing without `--apply`:
+For Supabase, review and apply `Backend/app/db/migrations/01_initial_schema.sql` through `15_lifecycle_and_regions.sql` with the controlled runner, which stages and rolls back with `--check` and changes nothing without `--apply`:
 
 ```powershell
 pip install -r Backend/requirements-admin.txt
@@ -104,8 +105,9 @@ python Backend/scripts/migrate_supabase.py --apply
 | 12 | SOS lifecycle (`active` → `acknowledged` → `resolved`/`cancelled`). |
 | 13 | Administrator platform settings (suspicious threshold). |
 | 14 | Usual-route vs safe-alternative comparison: blocked-route detection and the crises causing it. |
+| 15 | Crisis lifecycle (active period by category, resolve/extend), reviewer-chosen hazard radius, smog/heatwave never close roads, regional alert areas per device, real trust statistics. |
 
-All migrations 01–14 are applied to the connected Supabase project (09–14 on 26 November 2026, after a passing `--check`).
+All migrations 01–15 are applied to the connected Supabase project (09–14 on 26 November 2026 and 15 on 29 November 2026, each after a passing `--check`).
 
 Optional ML models:
 

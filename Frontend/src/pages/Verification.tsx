@@ -12,6 +12,21 @@ import { api } from "@/lib/api";
 import { crisisSchema, reviewCrisisSchema } from "@/lib/contracts";
 import ReportEvidence from "@/components/organisms/ReportEvidence";
 
+/** Routing avoidance radius offered to reviewers, and the default per category. */
+const RADIUS_CHOICES = [50, 150, 300, 500, 1000, 2000, 5000];
+const DEFAULT_RADIUS: Record<string, number> = {
+  floods: 500,
+  earthquakes: 1000,
+  security: 300,
+  fire: 200,
+  protest: 300,
+  roadblock: 150,
+  landslide: 300,
+  smog: 50,
+  heatwave: 50,
+  other: 300,
+};
+
 export default function Verification() {
   const { t, isUrdu } = useTranslation();
   const { user } = useAuth();
@@ -27,6 +42,7 @@ export default function Verification() {
     retry: false,
     refetchInterval: 30000,
   });
+  const [radius, setRadius] = useState<Record<string, number>>({});
   const vote = async (report_id: string, action: "upvote" | "downvote") => {
     if (pending.current) return;
     pending.current = true;
@@ -35,7 +51,13 @@ export default function Verification() {
     try {
       await api("/verify/vote", crisisSchema, {
         method: "POST",
-        body: JSON.stringify({ report_id, action }),
+        body: JSON.stringify({
+          report_id,
+          action,
+          ...(action === "upvote" && radius[report_id]
+            ? { hazard_radius_m: radius[report_id] }
+            : {}),
+        }),
       });
       await Promise.all([
         client.invalidateQueries({ queryKey: ["review"] }),
@@ -144,6 +166,26 @@ export default function Verification() {
                     </div>
                   )}
                   <ReportEvidence reportId={report.id} />
+                  <label htmlFor={`radius-${report.id}`}>
+                    {t("affectedArea")}
+                    <select
+                      id={`radius-${report.id}`}
+                      value={radius[report.id] ?? DEFAULT_RADIUS[report.category]}
+                      onChange={(event) =>
+                        setRadius((current) => ({
+                          ...current,
+                          [report.id]: Number(event.target.value),
+                        }))
+                      }
+                    >
+                      {RADIUS_CHOICES.map((metres) => (
+                        <option key={metres} value={metres}>
+                          {metres >= 1000 ? `${metres / 1000} km` : `${metres} m`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <small className="field-note">{t("affectedAreaNote")}</small>
                   <div className="review-actions">
                     <button
                       className="action primary"

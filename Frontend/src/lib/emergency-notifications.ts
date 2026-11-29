@@ -40,10 +40,18 @@ function serverSubscription(json: PushSubscriptionJSON) {
   return { endpoint: json.endpoint, keys: { p256dh: json.keys?.p256dh, auth: json.keys?.auth } };
 }
 
+export type AlertArea = { latitude: number; longitude: number; radius_km: number } | null;
+
+/**
+ * Registers this browser for closed-app alerts. Any signed-in user may register,
+ * so applicants also learn their review outcome. `area` limits alerts to a radius
+ * around a coarse (about 1 km) location; null means nationwide.
+ */
 export async function enableDeviceAlerts(
   language: "en" | "ur",
-  approved: boolean,
+  signedIn: boolean,
   userId?: string,
+  area: AlertArea = null,
 ) {
   if (!("Notification" in window) || !window.isSecureContext) throw new Error("unsupported");
   const permission = await Notification.requestPermission();
@@ -53,7 +61,7 @@ export async function enableDeviceAlerts(
   if (
     !config.available ||
     !config.vapid_key ||
-    !approved ||
+    !signedIn ||
     !serviceWorkerRegistration?.pushManager
   )
     return false;
@@ -69,11 +77,15 @@ export async function enableDeviceAlerts(
     applicationServerKey,
   });
   subscription = current.toJSON();
-  const key = `${userId}:${language}:${subscription.endpoint}`;
+  const key = `${userId}:${language}:${subscription.endpoint}:${JSON.stringify(area)}`;
   if (key !== registeredKey) {
     await api("/notifications/device", z.unknown(), {
       method: "POST",
-      body: JSON.stringify({ subscription: serverSubscription(subscription), language }),
+      body: JSON.stringify({
+        subscription: serverSubscription(subscription),
+        language,
+        ...(area ? { area } : {}),
+      }),
     });
     registeredKey = key;
   }

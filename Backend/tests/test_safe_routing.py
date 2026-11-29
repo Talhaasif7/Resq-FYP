@@ -161,14 +161,16 @@ async def seed_network(session: AsyncSession, *, oneway=False):
     return region
 
 
-async def seed_hazard(session, lon=74.31, lat=31.5, *, status="verified", resolved=False, expired=False):
+async def seed_hazard(session, lon=74.31, lat=31.5, *, status="verified", resolved=False, expired=False, category=None):
     report_id = str(uuid4())
     owner = (await session.execute(text("SELECT id FROM auth.users WHERE email_confirmed_at IS NOT NULL LIMIT 1"))).scalar_one()
     verified = status.lower() == "verified"
-    payload = json.dumps({"id":report_id,"verified":verified,"status":status})
+    payload = json.dumps({"id":report_id,"verified":verified,"status":status,
+                          **({"category":category} if category else {})})
     await session.execute(text("INSERT INTO public.incidents(id,reporter_id,payload,verified,latitude,longitude,resolved_at,expires_at) "
         "VALUES(:id,:owner,CAST(:payload AS jsonb),:verified,:lat,:lon,CASE WHEN :resolved THEN now() ELSE NULL END,CASE WHEN :expired THEN now()-interval '1 second' ELSE NULL END)"),
         {"id":report_id,"owner":owner,"payload":payload,"verified":verified,"lat":lat,"lon":lon,"resolved":resolved,"expired":expired})
+    return report_id
 
 
 async def calculate(session, request=REQUEST):
@@ -362,4 +364,38 @@ def test_postgis_no_safe_route_still_explains_the_blocked_usual_route():
         route = await calculate(session)
         assert without_direct(route) == NO_ROUTE
         assert route.direct is not None and route.direct.blocked
+    run_spatial(scenario)
+
+
+@POSTGIS
+@pytest.mark.parametrize("category", ["smog", "heatwave"])
+def test_postgis_regional_air_hazards_never_close_roads(category):
+    async def scenario(session):
+        await seed_network(session)
+        await seed_hazard(session, category=category)
+        route = await calculate(session)
+        assert route.status == "SAFE_ROUTE_FOUND" and not route.direct.blocked
+        assert all(lat < 31.501 for lon, lat in route.safe_route.coordinates)
+    run_spatial(scenario)
+
+
+@POSTGIS
+def test_postgis_verification_sets_lifecycle_and_resolving_reopens_the_road():
+    async def scenario(session):
+        await seed_network(session)
+        pending = await seed_hazard(session, status="pending", category="fire")
+        voter = (await session.execute(text("INSERT INTO auth.users(email,email_confirmed_at) VALUES('v@x',now()) RETURNING id"))).scalar_one()
+        await session.execute(text("SELECT public.moderate_incident_with_radius(CAST(:id AS uuid),CAST(:voter AS uuid),'upvote',120)"),
+                              {"id": pending, "voter": str(voter)})
+        radius, hours, payload_radius = (await session.execute(text(
+            "SELECT hazard_radius_m, extract(epoch FROM expires_at-now())/3600, payload->>'hazardRadiusM' "
+            "FROM public.incidents WHERE id=CAST(:id AS uuid)"), {"id": pending})).one()
+        assert radius == 120 and 11.9 < hours <= 12 and payload_radius == "120"
+        assert (await session.execute(text("SELECT count(*) FROM public.alert_outbox"))).scalar_one() == 1
+        route = await calculate(session)
+        assert route.direct.blocked
+        await session.execute(text("RESET ROLE"))
+        await session.execute(text("UPDATE public.incidents SET resolved_at=now() WHERE id=CAST(:id AS uuid)"), {"id": pending})
+        route = await calculate(session)
+        assert not route.direct.blocked and all(lat < 31.501 for lon, lat in route.safe_route.coordinates)
     run_spatial(scenario)

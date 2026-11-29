@@ -32,7 +32,9 @@ NDMA_PRIORITY = {"1": ("Extreme", "critical"), "2": ("Severe", "high"), "3": ("M
                  "4": ("Minor", "moderate")}
 # NDMA hazard names → ResQ categories (others stay uncategorised for the admin).
 NDMA_CATEGORY = {"rain": "floods", "flood": "floods", "flash flood": "floods", "urban flooding": "floods",
-                 "glof": "floods", "earthquake": "earthquakes"}
+                 "glof": "floods", "thunderstorm": "floods", "earthquake": "earthquakes", "landslide": "landslide",
+                 "smog": "smog", "heatwave": "heatwave", "heat wave": "heatwave", "fire": "fire",
+                 "forest fire": "fire"}
 # How long a scraped advisory stays on the public panel after its issue date.
 DISPLAY_DAYS = {"ndma-alerts": 3, "ndma-advisories": 5, "pdma-sindh": 3}
 

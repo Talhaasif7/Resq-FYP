@@ -26,6 +26,9 @@ import CommunityReporting from "@/components/organisms/CommunityReporting";
 import AITrustPanel from "@/components/organisms/AITrustPanel";
 import VoicePlayback from "@/components/organisms/VoicePlayback";
 import AlertVoice from "@/components/organisms/AlertVoice";
+import IncidentLifecycle from "@/components/organisms/IncidentLifecycle";
+import TrustStats from "@/components/organisms/TrustStats";
+import { CATEGORIES } from "@/lib/contracts";
 import { incidentFallback } from "@/lib/alert-voice";
 import CommunityChat from "@/components/organisms/CommunityChat";
 import OfficialAdvisories from "@/components/organisms/OfficialAdvisories";
@@ -52,7 +55,7 @@ import {
 } from "@/lib/contracts";
 
 const InteractiveMap = lazy(() => import("@/components/organisms/InteractiveMap"));
-const categories = ["all", "floods", "earthquakes", "security"] as const;
+const categories = ["all", ...CATEGORIES] as const;
 const priority = { critical: 0, high: 1, moderate: 2 };
 type DashboardSection = "overview" | "map" | "route" | "report";
 
@@ -481,6 +484,12 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
         <>
           <CommunityChat crises={crises} selected={selected} readOnly={demo} />
           <VoicePlayback crisis={selected || crises[0]} />
+          <section className="panel" aria-labelledby="trust-stats-heading">
+            <h2 id="trust-stats-heading" className="sr-only">
+              {t("aiTrustScore")}
+            </h2>
+            <TrustStats />
+          </section>
         </>
       )}
       {section === "route" && (
@@ -533,6 +542,7 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
                 {isUrdu && details.descriptionUr ? details.descriptionUr : details.description}
               </p>
               <AlertVoice kind="incident" id={details.id} fallback={incidentFallback(details)} />
+              <IncidentLifecycle crisis={details} />
               <p className="field-note">{t("analysisNote")}</p>
               <span className="subtle-badge">
                 {details.source === "demo" ? t("sample") : t("verified")}

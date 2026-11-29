@@ -5,7 +5,6 @@ from fastapi import APIRouter,Depends,HTTPException,Response,WebSocket
 from pydantic import BaseModel,ConfigDict,Field,field_validator
 
 from app.db.notifications import NotificationRepository,get_notification_repository
-from app.services.accounts import get_approved_user
 from app.services.auth_provider import CurrentUser,get_current_user
 from app.services.alerts import connection_manager
 
@@ -38,10 +37,25 @@ class Subscription(BaseModel):
         return value
 
 
+class AlertArea(BaseModel):
+    """Approximate area for regional alerts; the app rounds coordinates (about 1 km)."""
+    model_config=ConfigDict(extra="forbid")
+    latitude: float=Field(ge=23,le=37.5,allow_inf_nan=False)
+    longitude: float=Field(ge=60,le=78,allow_inf_nan=False)
+    radius_km: int=Field(ge=5,le=2000)
+
+    @field_validator("latitude","longitude")
+    @classmethod
+    def coarse(cls,value: float) -> float:
+        # Never store a precise home location for notifications.
+        return round(value,2)
+
+
 class Device(BaseModel):
     model_config=ConfigDict(extra="forbid")
     subscription: Subscription
     language: Literal["en","ur"]="en"
+    area: AlertArea|None=None
 
     @property
     def token(self) -> str:
@@ -64,8 +78,8 @@ def push_config(response: Response):
 
 
 @router.post("/notifications/device",status_code=204)
-def register(data: Device,user: CurrentUser=Depends(get_approved_user),repository: NotificationRepository=Depends(get_notification_repository)):
-    repository.register(user.id,data.token,data.language)
+def register(data: Device,user: CurrentUser=Depends(get_current_user),repository: NotificationRepository=Depends(get_notification_repository)):
+    repository.register(user.id,data.token,data.language,data.area.model_dump() if data.area else None)
     return Response(status_code=204,headers={"Cache-Control":"no-store"})
 
 

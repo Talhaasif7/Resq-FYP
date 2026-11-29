@@ -50,7 +50,10 @@ export function rememberLocation(
 }
 
 /** The most recent saved fix, if recent enough for an emergency fallback. */
-export function lastKnownLocation(now = Date.now()): SavedLocation | undefined {
+export function lastKnownLocation(
+  now = Date.now(),
+  maxAge = LAST_KNOWN_MAX_AGE_MS,
+): SavedLocation | undefined {
   try {
     const saved = JSON.parse(storage.get(LAST_KNOWN_KEY) || "null") as SavedLocation | null;
     if (
@@ -58,7 +61,7 @@ export function lastKnownLocation(now = Date.now()): SavedLocation | undefined {
       Number.isFinite(saved.latitude) &&
       Number.isFinite(saved.longitude) &&
       now - saved.savedAt >= 0 &&
-      now - saved.savedAt <= LAST_KNOWN_MAX_AGE_MS
+      now - saved.savedAt <= maxAge
     )
       return saved;
   } catch {

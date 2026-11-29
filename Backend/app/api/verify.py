@@ -1,7 +1,9 @@
 import asyncio
 from uuid import uuid4
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from uuid import UUID
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
@@ -9,7 +11,9 @@ from app.db.accounts import AccountRepository, get_account_repository
 from app.db.app_settings import SettingsRepository, get_settings_repository
 from app.db.notifications import NotificationRepository, get_notification_repository
 from app.db.reports import DuplicateVoteError, ReportRepository, get_report_repository
-from app.models.reports import Crisis, ReportInput, ReportResponse, VerificationResult, VoteInput
+from app.models.reports import (Crisis, ExtendInput, ReportInput, ReportResponse, ResolveInput, VerificationResult,
+                                VoteInput)
+from app.services.accounts import AccountAccess, get_account_access
 from app.models.reputation import Reputation, ReviewCrisis, SimilarReport
 from app.services.duplicates import assess as assess_duplicates, find_matches
 from app.services.auth_provider import CurrentUser
@@ -57,6 +61,7 @@ async def verify_incident_report(report: ReportInput, request: Request, backgrou
     # NLP scores are advisory, not independent evidence. Human moderation controls publication.
     crisis.trustScore = result["ai_trust_rating"]
     crisis.status = "suspicious" if result["ai_trust_rating"] < threshold else "pending"
+    crisis.aiFlagged = crisis.status == "suspicious"
     saved = await run_in_threadpool(repository.save_report, crisis, user.id)
     from app.services.staff_alerts import report_awaiting_review
     background.add_task(report_awaiting_review, accounts, notifications, user.id, saved.status == "suspicious")
@@ -95,7 +100,8 @@ def my_reputation(user: CurrentUser = Depends(get_approved_user),
 async def vote_incident(vote: VoteInput, user: CurrentUser = Depends(get_verified_volunteer),
                         repository: ReportRepository = Depends(get_report_repository)):
     try:
-        updated = await run_in_threadpool(repository.vote, str(vote.report_id), user.id, vote.action)
+        updated = await run_in_threadpool(repository.vote, str(vote.report_id), user.id, vote.action,
+                                          vote.hazard_radius_m)
     except DuplicateVoteError:
         raise HTTPException(409, "You have already reviewed this report.") from None
     except ValueError as exc:
@@ -104,6 +110,54 @@ async def vote_incident(vote: VoteInput, user: CurrentUser = Depends(get_verifie
         raise HTTPException(404, "Incident report not found.")
     await feed_events.publish()
     return updated
+
+
+def require_lifecycle_moderator(access: AccountAccess = Depends(get_account_access)) -> AccountAccess:
+    get_verified_volunteer(access)
+    return access
+
+
+async def moderated_incident(report_id: UUID, access: AccountAccess, repository: ReportRepository) -> Crisis:
+    crisis = await run_in_threadpool(repository.get, str(report_id))
+    if crisis is None or not crisis.verified:
+        raise HTTPException(404, "No active verified crisis with this ID.")
+    if crisis.source != "community" and not access.view.is_admin:
+        raise HTTPException(403, "Only an administrator can end or extend official alerts.")
+    return crisis
+
+
+@router.post("/incidents/{report_id}/resolve", response_model=Crisis)
+async def resolve_incident(report_id: UUID, data: ResolveInput,
+                           access: AccountAccess = Depends(require_lifecycle_moderator),
+                           repository: ReportRepository = Depends(get_report_repository)):
+    """FR-09 hazard lifecycle: the crisis is over; it leaves the feed and stops blocking routes."""
+    await moderated_incident(report_id, access, repository)
+    resolved = await run_in_threadpool(repository.resolve, str(report_id), access.user.id, data.note)
+    if resolved is None:
+        raise HTTPException(409, "This crisis is already resolved.")
+    await feed_events.publish()
+    return resolved
+
+
+@router.post("/incidents/{report_id}/extend", response_model=Crisis)
+async def extend_incident(report_id: UUID, data: ExtendInput,
+                          access: AccountAccess = Depends(require_lifecycle_moderator),
+                          repository: ReportRepository = Depends(get_report_repository)):
+    """The crisis is still happening: keep it active (and blocking routes) for longer."""
+    await moderated_incident(report_id, access, repository)
+    extended = await run_in_threadpool(repository.extend, str(report_id), data.hours)
+    if extended is None:
+        raise HTTPException(409, "This crisis is no longer active.")
+    await feed_events.publish()
+    return extended
+
+
+@router.get("/stats")
+def trust_stats(response: Response, days: int = Query(30, ge=1, le=365),
+                repository: ReportRepository = Depends(get_report_repository)):
+    """FR-14: real verification statistics for the AI Trust Panel."""
+    response.headers["Cache-Control"] = "public, max-age=60"
+    return repository.trust_stats(days)
 
 
 @router.get("/health")

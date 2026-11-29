@@ -27,6 +27,17 @@ PUSH_SERVICE_SUFFIXES = (".push.apple.com", ".notify.windows.com")
 MAX_CONCURRENT_SENDS = 16
 
 
+def in_alert_area(device: dict, alert: dict) -> bool:
+    """FR-12 broadcast zone: devices that chose an area only get alerts inside it.
+    Devices without an area receive every alert (nationwide)."""
+    radius = device.get("radius_km")
+    latitude, longitude = device.get("latitude"), device.get("longitude")
+    if not radius or latitude is None or longitude is None:
+        return True
+    from app.services.geo import distance_km
+    return distance_km(latitude, longitude, alert["latitude"], alert["longitude"]) <= radius
+
+
 def b64url_decode(value: str) -> bytes:
     return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
@@ -164,8 +175,9 @@ class WebPushService:
                         events = await asyncio.to_thread(repository.claim, "push")
                         devices = await asyncio.to_thread(repository.devices) if events else []
                         for event in events:
-                            results = await self.deliver(event, devices, client)
-                            for device, status in zip(devices, results):
+                            nearby = [device for device in devices if in_alert_area(device, event["alert"])]
+                            results = await self.deliver(event, nearby, client)
+                            for device, status in zip(nearby, results):
                                 if status == "invalid":
                                     await asyncio.to_thread(repository.invalidate, device["token"])
                             failed = results.count("failed")

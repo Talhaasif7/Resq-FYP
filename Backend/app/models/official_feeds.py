@@ -71,7 +71,8 @@ class OfficialEvent(ReportInput):
     @field_validator("category", mode="before")
     @classmethod
     def normalize_event_type(cls, value):
-        return {"flood":"floods", "earthquake":"earthquakes"}.get(value, value) if isinstance(value,str) else value
+        return {"flood":"floods", "earthquake":"earthquakes", "road_block":"roadblock", "road blockage":"roadblock",
+                "heat wave":"heatwave"}.get(value, value) if isinstance(value,str) else value
 
     @field_validator("latitude", "longitude", mode="before")
     @classmethod

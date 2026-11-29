@@ -1,6 +1,7 @@
 """Durable local development store and production Supabase/PostGIS adapter."""
 import logging
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Protocol
 from uuid import uuid4
@@ -10,6 +11,7 @@ from app.db.supabase import database_request
 from app.db.sqlite import SQLiteDatabase
 from app.models.reports import Crisis
 from app.models.reputation import REJECTED_PENALTY, STARTING_TRUST, VERIFIED_BONUS, Reputation
+from app.services.incident_lifecycle import active_until, default_radius
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +23,35 @@ class DuplicateVoteError(Exception):
 class ReportRepository(Protocol):
     def list_reports(self, *, review: bool = False, limit: int = 100) -> list[Crisis]: ...
     def save_report(self, report: Crisis, reporter_id: str) -> Crisis: ...
-    def vote(self, report_id: str, voter_id: str, action: str) -> Crisis | None: ...
+    def vote(self, report_id: str, voter_id: str, action: str, radius_m: int | None = None) -> Crisis | None: ...
+    def get(self, report_id: str) -> Crisis | None: ...
+    def resolve(self, report_id: str, actor_id: str, note: str) -> Crisis | None: ...
+    def extend(self, report_id: str, hours: int) -> Crisis | None: ...
+    def trust_stats(self, days: int) -> dict: ...
     def reputation(self, user_id: str) -> Reputation: ...
     def recent_reports(self, latitude: float, longitude: float) -> list[tuple[Crisis, str | None]]: ...
     def reporter_scores(self, report_ids: list[str]) -> dict[str, int]: ...
+
+
+def summarise_stats(days: int, rows: list[tuple[Crisis, str, str | None]], *, active_now: int) -> dict:
+    """Same definitions as public.resq_trust_stats (migration 15)."""
+    from statistics import median
+    reviewed = [(c, created, at) for c, created, at in rows if c.status in ("verified", "rejected")]
+
+    def average(status: str):
+        scores = [c.trustScore for c, _, _ in reviewed if c.status == status]
+        return round(sum(scores) / len(scores), 1) if scores else None
+    minutes = [(datetime.fromisoformat(at) - datetime.fromisoformat(created)).total_seconds() / 60
+               for _, created, at in reviewed if at]
+    return {"days": days, "submitted": len(rows),
+            "verified": sum(c.status == "verified" for c, _, _ in reviewed),
+            "rejected": sum(c.status == "rejected" for c, _, _ in reviewed),
+            "awaiting_review": sum(c.status in ("pending", "suspicious") for c, _, _ in rows),
+            "flagged_by_ai": sum(c.aiFlagged for c, _, _ in rows),
+            "ai_agreement": round(sum(c.aiFlagged == (c.status == "rejected") for c, _, _ in reviewed) / len(reviewed), 3)
+            if reviewed else None,
+            "average_score_verified": average("verified"), "average_score_rejected": average("rejected"),
+            "median_review_minutes": round(median(minutes), 1) if minutes else None, "active_now": active_now}
 
 
 class SQLiteReportRepository(SQLiteDatabase):
@@ -49,6 +76,11 @@ class SQLiteReportRepository(SQLiteDatabase):
                     reports_submitted INTEGER NOT NULL DEFAULT 0, reports_verified INTEGER NOT NULL DEFAULT 0,
                     reports_rejected INTEGER NOT NULL DEFAULT 0, reviews_completed INTEGER NOT NULL DEFAULT 0
                 );
+                -- Verified crisis lifecycle: active period, resolution and review time.
+                CREATE TABLE IF NOT EXISTS incident_lifecycle (
+                    report_id TEXT PRIMARY KEY REFERENCES reports(id), expires_at TEXT, reviewed_at TEXT,
+                    resolved_at TEXT, resolved_by TEXT, resolution_note TEXT
+                );
                 CREATE TABLE IF NOT EXISTS sos (
                     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, payload TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -59,10 +91,65 @@ class SQLiteReportRepository(SQLiteDatabase):
 
     def list_reports(self, *, review: bool = False, limit: int = 100) -> list[Crisis]:
         with self.connect() as db:
-            condition = "verified=0 AND json_extract(payload, '$.status') IN ('pending', 'suspicious')" if review else "verified=1 AND NOT EXISTS (SELECT 1 FROM official_lifecycle life WHERE life.report_id=reports.id AND julianday(life.expires_at)<=julianday('now'))"
-            rows = db.execute(f"SELECT payload FROM reports WHERE {condition} ORDER BY created_at DESC LIMIT ?",
-                              (limit,)).fetchall()
-        return [Crisis.model_validate_json(row[0]) for row in rows]
+            condition = ("verified=0 AND json_extract(payload, '$.status') IN ('pending', 'suspicious')" if review else
+                         "verified=1 AND NOT EXISTS (SELECT 1 FROM official_lifecycle life WHERE life.report_id=reports.id "
+                         "AND julianday(life.expires_at)<=julianday('now')) AND NOT EXISTS (SELECT 1 FROM incident_lifecycle l "
+                         "WHERE l.report_id=reports.id AND (l.resolved_at IS NOT NULL OR julianday(l.expires_at)<=julianday('now')))")
+            rows = db.execute(f"SELECT payload, (SELECT expires_at FROM incident_lifecycle l WHERE l.report_id=reports.id) "
+                              f"FROM reports WHERE {condition} ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        reports = []
+        for payload, expires in rows:
+            report = Crisis.model_validate_json(payload)
+            if expires:
+                report.expiresAt = datetime.fromisoformat(expires)
+            reports.append(report)
+        return reports
+
+    def get(self, report_id: str) -> Crisis | None:
+        with self.connect() as db:
+            row = db.execute("SELECT payload FROM reports WHERE id=?", (report_id,)).fetchone()
+        return Crisis.model_validate_json(row[0]) if row else None
+
+    def resolve(self, report_id: str, actor_id: str, note: str) -> Crisis | None:
+        stamp = datetime.now(timezone.utc).isoformat()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT r.payload FROM reports r LEFT JOIN incident_lifecycle l ON l.report_id=r.id "
+                             "WHERE r.id=? AND r.verified=1 AND l.resolved_at IS NULL", (report_id,)).fetchone()
+            if not row:
+                return None
+            db.execute("INSERT INTO incident_lifecycle(report_id, resolved_at, resolved_by, resolution_note) VALUES(?,?,?,?) "
+                       "ON CONFLICT(report_id) DO UPDATE SET resolved_at=excluded.resolved_at, "
+                       "resolved_by=excluded.resolved_by, resolution_note=excluded.resolution_note "
+                       "WHERE incident_lifecycle.resolved_at IS NULL", (report_id, stamp, actor_id, note))
+            # Official alerts keep their own expiry table; end them as well.
+            db.execute("UPDATE official_lifecycle SET expires_at=? WHERE report_id=?", (stamp, report_id))
+        return Crisis.model_validate_json(row[0])
+
+    def extend(self, report_id: str, hours: int) -> Crisis | None:
+        with self.connect() as db:
+            row = db.execute("SELECT r.payload, l.expires_at FROM reports r LEFT JOIN incident_lifecycle l "
+                             "ON l.report_id=r.id WHERE r.id=? AND r.verified=1 AND l.resolved_at IS NULL",
+                             (report_id,)).fetchone()
+            if not row:
+                return None
+            now = datetime.now(timezone.utc)
+            current = datetime.fromisoformat(row[1]) if row[1] else now
+            until = (max(current, now) + timedelta(hours=hours)).isoformat()
+            db.execute("INSERT INTO incident_lifecycle(report_id, expires_at) VALUES(?,?) ON CONFLICT(report_id) "
+                       "DO UPDATE SET expires_at=excluded.expires_at", (report_id, until))
+        report = Crisis.model_validate_json(row[0])
+        report.expiresAt = datetime.fromisoformat(until)
+        return report
+
+    def trust_stats(self, days: int) -> dict:
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        with self.connect() as db:
+            rows = db.execute("SELECT r.payload, r.created_at, l.reviewed_at FROM reports r LEFT JOIN incident_lifecycle l "
+                              "ON l.report_id=r.id WHERE r.created_at>? AND json_extract(r.payload,'$.source')='community'",
+                              (since,)).fetchall()
+        return summarise_stats(days, [(Crisis.model_validate_json(p), c, r) for p, c, r in rows],
+                               active_now=len(self.list_reports(limit=200)))
 
     def save_report(self, report: Crisis, reporter_id: str) -> Crisis:
         with self.connect() as db:
@@ -73,7 +160,7 @@ class SQLiteReportRepository(SQLiteDatabase):
                            "DO UPDATE SET reports_submitted=reports_submitted+1", (reporter_id,))
         return report
 
-    def vote(self, report_id: str, voter_id: str, action: str) -> Crisis | None:
+    def vote(self, report_id: str, voter_id: str, action: str, radius_m: int | None = None) -> Crisis | None:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT payload, reporter_id FROM reports WHERE id=?", (report_id,)).fetchone()
@@ -90,8 +177,16 @@ class SQLiteReportRepository(SQLiteDatabase):
             report = Crisis.model_validate_json(row[0])
             report.verified = action == "upvote"
             report.status = "verified" if report.verified else "rejected"
+            now = datetime.now(timezone.utc)
+            if report.verified:
+                # Set in the publishing update itself, so the alert is broadcast once.
+                report.hazardRadiusM = radius_m or default_radius(report.category)
+                report.expiresAt = active_until(report.category, now)
             db.execute("UPDATE reports SET payload=?, verified=? WHERE id=?",
                        (report.model_dump_json(), report.verified, report.id))
+            db.execute("INSERT INTO incident_lifecycle(report_id, expires_at, reviewed_at) VALUES(?,?,?) "
+                       "ON CONFLICT(report_id) DO NOTHING",
+                       (report.id, report.expiresAt.isoformat() if report.expiresAt else None, now.isoformat()))
             # Same transaction as the verdict: verified +10, rejected -5, clamped 0..100.
             delta = VERIFIED_BONUS if report.verified else -REJECTED_PENALTY
             db.execute("INSERT INTO user_reputation(user_id) VALUES (?) ON CONFLICT(user_id) DO NOTHING", (row[1],))
@@ -137,7 +232,8 @@ class SQLiteReportRepository(SQLiteDatabase):
 
 class SupabaseReportRepository:
     def list_reports(self, *, review: bool = False, limit: int = 100) -> list[Crisis]:
-        params = {"select": "payload", "verified": f"eq.{str(not review).lower()}", "order": "created_at.desc", "limit": limit}
+        params = {"select": "payload,expires_at,hazard_radius_m", "verified": f"eq.{str(not review).lower()}",
+                  "order": "created_at.desc", "limit": limit}
         if review:
             params["payload->>status"] = "in.(pending,suspicious)"
         else:
@@ -145,7 +241,45 @@ class SupabaseReportRepository:
             params["resolved_at"] = "is.null"
             params["or"] = f"(expires_at.is.null,expires_at.gt.{datetime.now(timezone.utc).isoformat()})"
         rows = database_request("GET", "incidents", params=params)
-        return [Crisis.model_validate(row["payload"]) for row in rows]
+        return [self._with_columns(row) for row in rows]
+
+    @staticmethod
+    def _with_columns(row: dict) -> Crisis:
+        """The columns are authoritative: extending a crisis changes them without
+        touching the payload (which would re-broadcast the alert)."""
+        report = Crisis.model_validate(row["payload"])
+        if row.get("expires_at"):
+            report.expiresAt = datetime.fromisoformat(row["expires_at"])
+        if row.get("hazard_radius_m") and report.verified:
+            report.hazardRadiusM = int(row["hazard_radius_m"])
+        return report
+
+    def get(self, report_id: str) -> Crisis | None:
+        rows = database_request("GET", "incidents", params={"select": "payload,expires_at,hazard_radius_m",
+                                                            "id": f"eq.{report_id}", "limit": 1})
+        return self._with_columns(rows[0]) if rows else None
+
+    def resolve(self, report_id: str, actor_id: str, note: str) -> Crisis | None:
+        rows = database_request("PATCH", "incidents", params={
+            "id": f"eq.{report_id}", "verified": "is.true", "resolved_at": "is.null",
+            "select": "payload,expires_at,hazard_radius_m"},
+            body={"resolved_at": datetime.now(timezone.utc).isoformat(), "resolved_by": actor_id,
+                  "resolution_note": note})
+        return self._with_columns(rows[0]) if rows else None
+
+    def extend(self, report_id: str, hours: int) -> Crisis | None:
+        current = self.get(report_id)
+        if current is None or not current.verified:
+            return None
+        now = datetime.now(timezone.utc)
+        until = max(current.expiresAt or now, now) + timedelta(hours=hours)
+        rows = database_request("PATCH", "incidents", params={
+            "id": f"eq.{report_id}", "verified": "is.true", "resolved_at": "is.null",
+            "select": "payload,expires_at,hazard_radius_m"}, body={"expires_at": until.isoformat()})
+        return self._with_columns(rows[0]) if rows else None
+
+    def trust_stats(self, days: int) -> dict:
+        return database_request("POST", "rpc/resq_trust_stats", body={"p_days": days})
 
     def save_report(self, report: Crisis, reporter_id: str) -> Crisis:
         database_request("POST", "incidents", body={"id": report.id, "reporter_id": reporter_id,
@@ -154,11 +288,12 @@ class SupabaseReportRepository:
                          "created_at": report.createdAt.isoformat()})
         return report
 
-    def vote(self, report_id: str, voter_id: str, action: str) -> Crisis | None:
+    def vote(self, report_id: str, voter_id: str, action: str, radius_m: int | None = None) -> Crisis | None:
         import httpx
         try:
-            result = database_request("POST", "rpc/moderate_incident", body={
-                "p_report_id": report_id, "p_voter_id": voter_id, "p_action": action})
+            # Migration 15: the reviewer's radius and the active period are set in the verifying update.
+            result = database_request("POST", "rpc/moderate_incident_with_radius", body={
+                "p_report_id": report_id, "p_voter_id": voter_id, "p_action": action, "p_radius_m": radius_m})
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 409:
                 raise DuplicateVoteError from None

@@ -503,3 +503,44 @@
     flex-basis: 100%;
   }
 }
+
+@layer components {
+  /* Crisis lifecycle controls in the incident dialog. */
+  .incident-lifecycle {
+    display: grid;
+    gap: 0.5rem;
+    margin-block: 0.5rem;
+  }
+  .incident-lifecycle .field-note {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+  /* Real verification statistics in the AI Trust Panel. */
+  .trust-stats dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 0.5rem;
+    margin: 0.5rem 0;
+  }
+  .trust-stats dl > div {
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.6rem;
+    border: 1px solid hsl(var(--border));
+  }
+  .trust-stats dt {
+    font-size: 0.75rem;
+  }
+  .trust-stats dd {
+    margin: 0.15rem 0 0;
+    font-weight: 700;
+    font-size: 1.05rem;
+  }
+  .alert-scope {
+    display: grid;
+    gap: 0.25rem;
+    margin-bottom: 0.5rem;
+    max-width: 22rem;
+  }
+}

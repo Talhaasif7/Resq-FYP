@@ -5,7 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-Category = Literal["floods", "earthquakes", "security"]
+Category = Literal["floods", "earthquakes", "security", "fire", "protest", "roadblock", "landslide", "smog",
+                   "heatwave", "other"]
 Severity = Literal["moderate", "high", "critical"]
 
 
@@ -63,6 +64,12 @@ class Crisis(BaseModel):
     longitude: float
     source: Literal["community", "official", "demo"] = "community"
     status: Literal["pending", "suspicious", "verified", "rejected"] = "pending"
+    # Lifecycle (set on verification): when it stops being active, and the
+    # routing avoidance radius chosen by the reviewer.
+    expiresAt: datetime | None = None
+    # Whether automated analysis flagged it as suspicious at submission (for statistics).
+    aiFlagged: bool = False
+    hazardRadiusM: int | None = Field(default=None, ge=50, le=10000)
 
 
 class ReportResponse(BaseModel):
@@ -73,6 +80,18 @@ class ReportResponse(BaseModel):
 class VoteInput(BaseModel):
     report_id: UUID
     action: Literal["upvote", "downvote"]
+    # Affected area for routing, chosen by the reviewer when verifying.
+    hazard_radius_m: int | None = Field(default=None, ge=50, le=10000)
+
+
+class ResolveInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    note: str = Field(min_length=5, max_length=300)
+
+
+class ExtendInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hours: int = Field(ge=1, le=72)
 
 
 class Shelter(BaseModel):

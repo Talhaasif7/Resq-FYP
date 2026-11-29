@@ -26,7 +26,7 @@ def test_ndma_alerts_reads_embedded_json_and_maps_priority_and_hazard():
     assert titles == ["Smog Alert", "Rainfall Alert Punjab"]
     smog, rain = items
     assert smog["agency_severity"] == "Severe" and smog["severity"] == "high"
-    assert "category" not in smog and rain["category"] == "floods"
+    assert smog["category"] == "smog" and rain["category"] == "floods"
     assert rain["location"] == "Punjab" and rain["confirmed"] is False
     assert rain["event_id"].startswith("ndma-alert-") and rain["advice"] and rain["impact"]
     assert 23 <= rain["latitude"] <= 37.5 and rain["source_url"] == "https://ndma.gov.pk/alerts"

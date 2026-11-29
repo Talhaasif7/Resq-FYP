@@ -1615,3 +1615,127 @@ test("every alert has English and Urdu voice that plays the server audio, with d
     page.getByRole("dialog").getByRole("button", { name: /Listen: English/ }),
   ).toBeVisible();
 });
+
+test("new crisis categories can be filtered and verified crises show how long they stay active", async ({
+  page,
+}) => {
+  await setup(page);
+  const fire = {
+    ...report,
+    id: "f1f1f1f1-0000-4000-8000-000000000001",
+    title: "Fire in Anarkali market",
+    category: "fire",
+    expiresAt: new Date(Date.now() + 6 * 3600 * 1000).toISOString(),
+    hazardRadiusM: 200,
+  };
+  await page.route("**/verify/feed**", (route) => route.fulfill({ json: [report, fire] }));
+  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Fire", exact: true }).click();
+  await expect(page.locator(".incident-row")).toHaveCount(1);
+  await page.locator(".incident-row").first().click();
+  await expect(page.getByRole("dialog")).toContainText("Active until");
+  await expect(page.getByRole("dialog")).toContainText("Affected area: 200 m");
+  // Citizens cannot end a crisis.
+  await expect(page.getByRole("button", { name: "Mark resolved" })).toHaveCount(0);
+});
+
+test("verified volunteers keep a crisis active or mark it resolved", async ({ page }) => {
+  await setup(page, true);
+  await accountStatus(page, { role: "volunteer", verification_status: "verified" });
+  const active = { ...report, expiresAt: new Date(Date.now() + 3600 * 1000).toISOString() };
+  await page.route("**/verify/feed**", (route) => route.fulfill({ json: [active] }));
+  const calls: { path: string; body: unknown }[] = [];
+  await page.route("**/verify/incidents/*/*", async (route) => {
+    calls.push({
+      path: new URL(route.request().url()).pathname,
+      body: route.request().postDataJSON(),
+    });
+    await route.fulfill({ json: active });
+  });
+  await page.goto("/dashboard");
+  await page.locator(".incident-row").first().click();
+  await page.getByRole("button", { name: "Still active (+12 h)" }).click();
+  await expect(page.getByText("Kept active for 12 more hours.")).toBeVisible();
+  await page.getByRole("button", { name: "Mark resolved" }).click();
+  await page.getByLabel("What happened?").fill("Water has receded, road reopened");
+  await accessible(page);
+  await page.getByRole("button", { name: "Confirm crisis is over" }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls).toEqual([
+    { path: `/verify/incidents/${report.id}/extend`, body: { hours: 12 } },
+    {
+      path: `/verify/incidents/${report.id}/resolve`,
+      body: { note: "Water has receded, road reopened" },
+    },
+  ]);
+});
+
+test("reviewers choose the affected area when verifying a report", async ({ page }) => {
+  await setup(page, true);
+  await accountStatus(page, { role: "volunteer", verification_status: "verified" });
+  const pending = {
+    ...report,
+    verified: false,
+    status: "pending",
+    category: "roadblock",
+    reporterTrustScore: 60,
+  };
+  await page.route("**/verify/review", (route) => route.fulfill({ json: [pending] }));
+  let voted: unknown;
+  await page.route("**/verify/vote", async (route) => {
+    voted = route.request().postDataJSON();
+    await route.fulfill({ json: { ...report, category: "roadblock" } });
+  });
+  await page.route(`**/verify/${report.id}/media`, (route) => route.fulfill({ json: [] }));
+  await page.goto("/verification");
+  const area = page.getByLabel("Affected area");
+  await expect(area).toHaveValue("150");
+  await area.selectOption("1000");
+  await page.getByRole("button", { name: "Confirm incident" }).first().click();
+  await expect
+    .poll(() => voted)
+    .toEqual({
+      report_id: report.id,
+      action: "upvote",
+      hazard_radius_m: 1000,
+    });
+});
+
+test("the AI trust panel shows real verification statistics", async ({ page }) => {
+  await setup(page);
+  await page.route("**/verify/stats**", (route) =>
+    route.fulfill({
+      json: {
+        days: 30,
+        submitted: 42,
+        verified: 30,
+        rejected: 8,
+        awaiting_review: 4,
+        flagged_by_ai: 9,
+        ai_agreement: 0.87,
+        average_score_verified: 71.2,
+        average_score_rejected: 33.5,
+        median_review_minutes: 14.5,
+        active_now: 6,
+      },
+    }),
+  );
+  await page.goto("/dashboard");
+  const stats = page.locator(".trust-stats");
+  await expect(stats).toContainText("Verification in the last 30 days");
+  await expect(stats).toContainText("42");
+  await expect(stats).toContainText("87%");
+  await expect(stats).toContainText("14.5 min");
+});
+
+test("nearby-only alerts need location and are remembered", async ({ page, context }) => {
+  await setup(page);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 31.5204, longitude: 74.3587 });
+  await page.goto("/dashboard");
+  const scope = page.getByLabel("Alerts for");
+  await expect(scope).toHaveValue("all");
+  await scope.selectOption("near");
+  await expect(scope).toHaveValue("near");
+  expect(await page.evaluate(() => localStorage.getItem("resq:alert-scope"))).toBe("near");
+});

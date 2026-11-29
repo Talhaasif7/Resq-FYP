@@ -1,3 +1,4 @@
+import { CATEGORIES } from "@/lib/contracts";
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ClipboardPlus, ImagePlus, LocateFixed, Loader2, ShieldCheck, Trash2 } from "lucide-react";
@@ -144,9 +145,11 @@ export default function CommunityReporting({ onVerification, readOnly = false }:
             <label htmlFor="category">
               {t("category")}
               <select id="category" name="category" defaultValue="floods">
-                <option value="floods">{t("floods")}</option>
-                <option value="earthquakes">{t("earthquakes")}</option>
-                <option value="security">{t("security")}</option>
+                {CATEGORIES.map((item) => (
+                  <option key={item} value={item}>
+                    {t(item)}
+                  </option>
+                ))}
               </select>
             </label>
             <label htmlFor="severity">

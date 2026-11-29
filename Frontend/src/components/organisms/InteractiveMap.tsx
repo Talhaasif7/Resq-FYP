@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import {
+  Circle,
   CircleMarker,
   GeoJSON,
   MapContainer,
@@ -243,6 +244,23 @@ export default function InteractiveMap({
             tileload: () => setTileError(false),
           }}
         />
+        {crises
+          .filter((crisis) => crisis.hazardRadiusM)
+          .map((crisis) => (
+            <Circle
+              key={`area-${crisis.id}`}
+              center={[crisis.latitude, crisis.longitude]}
+              radius={crisis.hazardRadiusM!}
+              interactive={false}
+              pathOptions={{
+                color: "#b42335",
+                weight: 1,
+                fillOpacity: 0.08,
+                dashArray: "4 4",
+                className: "crisis-area",
+              }}
+            />
+          ))}
         {crises.map((crisis) => (
           <CircleMarker
             key={crisis.id}
