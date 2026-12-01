@@ -1,7 +1,7 @@
 import { ScanLine, ShieldCheck } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import type { Verification } from "@/lib/contracts";
-import TrustStats from "./TrustStats";
+import TrustStats from "@/components/alerts/TrustStats";
 
 export default function AITrustPanel({ result }: { result?: Verification }) {
   const { t } = useTranslation();

@@ -10,8 +10,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { api } from "@/lib/api";
 import { accountReviewSchema, accountSchema, type AccountReview as Review } from "@/lib/contracts";
-import OfficialFeedReview from "@/components/organisms/OfficialFeedReview";
-import AdminSettings from "@/components/organisms/AdminSettings";
+import OfficialFeedReview from "@/components/admin/OfficialFeedReview";
+import AdminSettings from "@/components/admin/AdminSettings";
 
 function ReviewCard({
   item,

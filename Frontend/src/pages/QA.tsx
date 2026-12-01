@@ -4,7 +4,7 @@ import AppShell from "@/components/layout/AppShell";
 import PageIntro from "@/components/layout/PageIntro";
 import Reveal from "@/components/motion/Reveal";
 import { useTranslation } from "@/contexts/LanguageContext";
-import CommunityQuestions from "@/components/organisms/CommunityQuestions";
+import CommunityQuestions from "@/components/community/CommunityQuestions";
 
 export default function QA() {
   const { t } = useTranslation();

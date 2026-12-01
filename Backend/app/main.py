@@ -102,6 +102,7 @@ def create_app() -> FastAPI:
     application.include_router(google_auth.router)
     application.include_router(shelters.router)
     application.include_router(shelters.admin_router)
+    application.include_router(shelters.community_router)
     application.include_router(verify.router)
     application.include_router(sos.router)
     application.include_router(sos.responder_router)

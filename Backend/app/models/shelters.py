@@ -1,4 +1,5 @@
 """Administrator-maintained shelter records and proximity search contracts."""
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -38,6 +39,27 @@ class ShelterInput(BaseModel):
         return self
 
 
+class ShelterProposal(ShelterInput):
+    """A shelter registered by a member of the public; it is hidden until verified."""
+    active: Literal[False] = False
+
+
+class ShelterReview(BaseModel):
+    """Verification state. Shelters added by an administrator are verified at creation."""
+    status: Literal["pending", "verified", "rejected"]
+    submitted_by: str
+    submitted_at: datetime
+    reviewed_by: str | None = None
+    reviewed_at: datetime | None = None
+    note: str | None = None
+
+
+class ShelterDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    decision: Literal["verified", "rejected"]
+    note: str = Field(min_length=5, max_length=500)
+
+
 class OccupancyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     occupancy: int = Field(ge=0, le=100000)
@@ -46,6 +68,12 @@ class OccupancyUpdate(BaseModel):
 class ShelterRecord(Shelter):
     """Administrator view, including inactive shelters."""
     active: bool
+    review: ShelterReview | None = None
+
+
+class ShelterSubmission(ShelterRecord):
+    """A pending/decided registration as shown to reviewers and to its submitter."""
+    submitted_by_name: str | None = None
 
 
 class NearbyShelter(Shelter):

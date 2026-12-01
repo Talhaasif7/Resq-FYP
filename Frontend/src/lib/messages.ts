@@ -1013,5 +1013,38 @@ export const messages = {
     "Allow location to receive only nearby alerts. Your exact location is not stored; it is rounded to about 1 km.",
     "صرف قریبی الرٹس کے لیے مقام کی اجازت دیں۔ آپ کا درست مقام محفوظ نہیں ہوتا؛ اسے تقریباً 1 کلومیٹر تک گول کیا جاتا ہے۔",
   ],
+  safeRouteHere: ["Safe route here", "یہاں تک محفوظ راستہ"],
+  shelter: ["Shelter", "پناہ گاہ"],
+  youAreHere: ["You are here", "آپ یہاں ہیں"],
+  registerShelter: ["Register a shelter", "پناہ گاہ رجسٹر کریں"],
+  registerShelterNote: [
+    "Know a place offering shelter? Register it. A verified ResQ volunteer or administrator checks it before it is shown to the public.",
+    "کسی پناہ گاہ کا علم ہے؟ اسے رجسٹر کریں۔ عوام کو دکھانے سے پہلے ریسکیو کا تصدیق شدہ رضاکار یا منتظم اس کی جانچ کرتا ہے۔",
+  ],
+  submitShelter: ["Submit for verification", "تصدیق کے لیے جمع کریں"],
+  shelterSubmitted: [
+    "Thank you. The shelter is waiting for verification and will appear once approved.",
+    "شکریہ۔ پناہ گاہ تصدیق کی منتظر ہے اور منظوری کے بعد ظاہر ہو گی۔",
+  ],
+  myShelterRegistrations: ["Your shelter registrations", "آپ کی رجسٹر کردہ پناہ گاہیں"],
+  shelterPending: ["Awaiting verification", "تصدیق کی منتظر"],
+  shelterVerified: ["Verified", "تصدیق شدہ"],
+  shelterRejected: ["Not approved", "منظور نہیں ہوئی"],
+  shelterReviewTitle: ["Shelters to verify", "تصدیق کی منتظر پناہ گاہیں"],
+  shelterReviewNote: [
+    "Check that the place exists, is safe and has the stated capacity before verifying. You cannot verify a shelter you registered.",
+    "تصدیق سے پہلے دیکھیں کہ جگہ موجود ہے، محفوظ ہے اور بتائی گئی گنجائش رکھتی ہے۔ آپ اپنی رجسٹر کردہ پناہ گاہ کی تصدیق نہیں کر سکتے۔",
+  ],
+  noSheltersToVerify: ["No shelters awaiting verification.", "کوئی پناہ گاہ تصدیق کی منتظر نہیں۔"],
+  registeredBy: ["Registered by", "رجسٹر کنندہ"],
+  checkLocationOnMap: ["Check the location on a map", "نقشے پر مقام دیکھیں"],
+  shelterDecisionNote: ["How did you verify it?", "آپ نے تصدیق کیسے کی؟"],
+  verificationNoteHint: [
+    "e.g. Called the warden, visited on site",
+    "مثلاً منتظم کو فون کیا، موقع پر گئے",
+  ],
+  verifyShelter: ["Verify shelter", "پناہ گاہ کی تصدیق کریں"],
+  rejectShelter: ["Reject", "مسترد کریں"],
+  reason: ["Reason", "وجہ"],
 } as const satisfies Record<string, readonly [string, string]>;
 export type TranslationKey = keyof typeof messages;

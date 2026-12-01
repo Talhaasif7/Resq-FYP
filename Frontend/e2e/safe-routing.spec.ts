@@ -132,6 +132,39 @@ test("routing draws a checked green road geometry with bearer auth", async ({ pa
   await expect(page.locator(".safe-route-line")).toHaveCount(0);
 });
 
+test("a safe-route link from a shelter fills both ends and checks the route at once", async ({
+  page,
+}) => {
+  await setup(page);
+  let requests = 0;
+  await page.route("**/routing/safe-route", async (route) => {
+    requests += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      origin: { latitude: 31.5, longitude: 74.3 },
+      destination: { latitude: 31.5, longitude: 74.32 },
+    });
+    await route.fulfill({ json: routePayload() });
+  });
+  await page.goto("/dashboard/route?from=31.5,74.3&to=31.5,74.32");
+  await expect(page.getByLabel("Destination — Longitude", { exact: true })).toHaveValue("74.32");
+  await expect(page.locator(".safe-route-line")).toHaveCount(1);
+  await expect(page.locator(".route-result")).toContainText("5.2 km");
+  expect(requests).toBe(1);
+});
+
+test("a link with only a destination waits for a starting point", async ({ page }) => {
+  await setup(page);
+  let requests = 0;
+  await page.route("**/routing/safe-route", (route) => {
+    requests += 1;
+    return route.fulfill({ json: routePayload() });
+  });
+  await page.goto("/dashboard/route?to=31.5,74.32");
+  await expect(page.getByLabel("Destination — Latitude", { exact: true })).toHaveValue("31.5");
+  await expect(page.getByLabel("Starting point — Latitude", { exact: true })).toHaveValue("");
+  expect(requests).toBe(0);
+});
+
 test("routing shows the exact no-safe-route fallback and removes the old green line", async ({
   page,
 }) => {

@@ -13,11 +13,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Brand, LanguageToggle } from "@/components/layout/AppShell";
-import ThemeToggle from "@/components/ThemeToggle";
+import ThemeToggle from "@/components/layout/ThemeToggle";
 import SiteFooter from "@/components/layout/SiteFooter";
 import Reveal from "@/components/motion/Reveal";
-import SignalScene from "@/components/organisms/SignalScene";
-import MapPreview from "@/components/organisms/MapPreview";
+import SignalScene from "@/components/map/SignalScene";
+import MapPreview from "@/components/map/MapPreview";
 import { useTranslation } from "@/contexts/LanguageContext";
 
 export default function Landing() {

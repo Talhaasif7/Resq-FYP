@@ -13,11 +13,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/contexts/LanguageContext";
-import ThemeToggle from "@/components/ThemeToggle";
+import ThemeToggle from "@/components/layout/ThemeToggle";
 import Brand from "./Brand";
 import SiteFooter from "./SiteFooter";
 export { default as Brand } from "./Brand";
-import EmergencyHelp from "@/components/organisms/EmergencyHelp";
+import EmergencyHelp from "@/components/sos/EmergencyHelp";
 
 export function LanguageToggle() {
   const { language, setLanguage } = useTranslation();
@@ -161,4 +161,4 @@ export default function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 }
-import EmergencyAlerts from "@/components/organisms/EmergencyAlerts";
+import EmergencyAlerts from "@/components/alerts/EmergencyAlerts";

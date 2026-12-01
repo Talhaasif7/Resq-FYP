@@ -14,7 +14,7 @@ import {
 } from "react-leaflet";
 import { useEffect } from "react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import type { Crisis, RouteCoordinate, RouteView } from "@/lib/contracts";
+import type { Crisis, RouteCoordinate, RouteView, Shelter } from "@/lib/contracts";
 import type { RoutePick } from "./SafeRoutePlanner";
 import "leaflet/dist/leaflet.css";
 
@@ -215,7 +215,9 @@ export default function InteractiveMap({
   picking,
   onPick,
   coverageBounds,
+  shelters = [],
 }: {
+  shelters?: Shelter[];
   crises?: Crisis[];
   selected?: Crisis;
   onSelect?: (crisis: Crisis) => void;
@@ -224,7 +226,7 @@ export default function InteractiveMap({
   onPick?: (coordinate: RouteCoordinate) => void;
   coverageBounds?: [number, number, number, number];
 }) {
-  const { t, language } = useTranslation();
+  const { t, language, isUrdu } = useTranslation();
   const [tileError, setTileError] = useState(false);
   return (
     <div className="situation-map" dir="ltr" role="region" aria-label={t("safetyMap")}>
@@ -286,6 +288,25 @@ export default function InteractiveMap({
             <Popup closeButton={false}>
               <PopupContent crisis={crisis} />
             </Popup>
+          </CircleMarker>
+        ))}
+        {shelters.map((shelter) => (
+          <CircleMarker
+            key={`shelter-${shelter.id}`}
+            center={[shelter.latitude, shelter.longitude]}
+            radius={7}
+            interactive={!picking}
+            pathOptions={{
+              color: "#ffffff",
+              weight: 2,
+              fillColor: "#087f43",
+              fillOpacity: 1,
+              className: "shelter-marker",
+            }}
+          >
+            <Tooltip>
+              {t("shelter")}: {isUrdu ? shelter.nameUr : shelter.name}
+            </Tooltip>
           </CircleMarker>
         ))}
         <MapSelection selected={selected} crises={crises} />

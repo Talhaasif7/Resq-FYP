@@ -7,6 +7,7 @@ ResQ lets citizens report incidents with location, photos and voice notes; indep
 - [Case study](docs/CASE_STUDY.md): problem, approach, design decisions, results and limits.
 - [Architecture and Phase 1 traceability](docs/ARCHITECTURE.md): how each functional requirement (FR-01–FR-17) is implemented and what remains.
 - [Validation record](docs/VALIDATION.md): test results and what was not verified.
+- [Deployment guide](docs/DEPLOYMENT.md): Docker Compose, environment and production checks.
 
 ## Features
 
@@ -18,7 +19,7 @@ ResQ lets citizens report incidents with location, photos and voice notes; indep
 | Crisis lifecycle | Ten categories (floods, earthquakes, security, fire, protest, road blockage, landslide, smog, heatwave, other). A verified crisis stays active for a category period (e.g. fire 12 h, flood 48 h); verified volunteers and admins can extend it or mark it resolved, after which it leaves the feed and stops blocking routes. Reviewers set the affected area used by routing; smog and heatwave never close roads. |
 | Verification | Advisory NLP score with Roman Urdu/Urdu normalization and duplicate detection (cross-language), an admin-configurable suspicious threshold, independent volunteer review, reporter reputation (+10 verified / −5 rejected) and volunteer badges. |
 | Safe routing | Usual route vs safe alternative from source to destination: if a crisis blocks the usual route it is drawn as a red dashed BLOCKED line with the crisis named, and the PostGIS/pgRouting alternative that avoids all hazard areas is drawn in green with distance and extra distance (Central Lahore road network); spoken guidance in English or Urdu. |
-| Shelters | Admin-maintained directory, "Shelters near me" (20 → 50 → 100 km), distances, directions, capacity status. |
+| Shelters | "Shelters near me" (20 → 50 → 100 km) with a map of you and the nearest shelters, distances, capacity status, *Safe route here* (opens the hazard-aware route planner from your location to the shelter) and device directions. Approved members can register a shelter; it stays hidden until a KYC-verified volunteer or administrator verifies it with a note (nobody can verify their own). Administrators maintain records and occupancy. |
 | SOS | 5-second cancel window, GPS or last-known location, push to verified volunteers and admins, responder queue with acknowledge/resolve. ResQ does not dispatch emergency services. |
 | Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts (all of Pakistan or within 50 km of a rounded location), SOS, review and KYC reminders, and the applicant's review decision (also by email); server-generated English and Urdu voice for every alert's full description (device voice as fallback). |
 | Official advisories | NDMA alerts and advisories and PDMA Sindh advisories read from their public websites, plus PMD CAP, shown as unreviewed source advisories and queued for admin review. |
@@ -55,13 +56,13 @@ Open `http://localhost:8080`. API documentation is at `http://localhost:8000/doc
 | Path | Who | Purpose |
 | --- | --- | --- |
 | `/`, `/dashboard` | Everyone | Landing page; live feed, map, routing, reporting, chat, voice and source advisories. |
-| `/shelters`, `/qa` | Everyone | Shelter directory and community Q&A (posting needs an approved account). |
+| `/shelters`, `/qa` | Everyone | Shelter directory and community Q&A (registering a shelter or posting needs an approved account). |
 | `/signin`, `/signup`, `/account-approval` | Applicants | Sign-in and the approval/KYC application. |
 | `/profile` | Approved members | Account details, reputation and badge progress. |
 | `/verification` | KYC-verified volunteers | Report review queue with reporter trust and similar reports. |
 | `/responders/sos` | Verified volunteers, admins | Open SOS signals. |
 | `/account-review` | Admins, delegated reviewers | Account approval, platform settings, official-feed review. |
-| `/admin/shelters` | Admins | Shelter records and occupancy. |
+| `/admin/shelters` | Admins | Shelter records, occupancy and the queue of member-registered shelters to verify. |
 
 ## Configuration
 

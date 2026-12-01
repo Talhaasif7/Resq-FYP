@@ -21,19 +21,19 @@ import {
 } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import PageIntro from "@/components/layout/PageIntro";
-import ErrorBoundary from "@/components/ErrorBoundary";
-import CommunityReporting from "@/components/organisms/CommunityReporting";
-import AITrustPanel from "@/components/organisms/AITrustPanel";
-import VoicePlayback from "@/components/organisms/VoicePlayback";
-import AlertVoice from "@/components/organisms/AlertVoice";
-import IncidentLifecycle from "@/components/organisms/IncidentLifecycle";
-import TrustStats from "@/components/organisms/TrustStats";
+import ErrorBoundary from "@/components/layout/ErrorBoundary";
+import CommunityReporting from "@/components/incidents/CommunityReporting";
+import AITrustPanel from "@/components/incidents/AITrustPanel";
+import VoicePlayback from "@/components/alerts/VoicePlayback";
+import AlertVoice from "@/components/alerts/AlertVoice";
+import IncidentLifecycle from "@/components/incidents/IncidentLifecycle";
+import TrustStats from "@/components/alerts/TrustStats";
 import { CATEGORIES } from "@/lib/contracts";
 import { incidentFallback } from "@/lib/alert-voice";
-import CommunityChat from "@/components/organisms/CommunityChat";
-import OfficialAdvisories from "@/components/organisms/OfficialAdvisories";
-import MapPreview from "@/components/organisms/MapPreview";
-import SafeRoutePlanner, { type RoutePick } from "@/components/organisms/SafeRoutePlanner";
+import CommunityChat from "@/components/community/CommunityChat";
+import OfficialAdvisories from "@/components/alerts/OfficialAdvisories";
+import MapPreview from "@/components/map/MapPreview";
+import SafeRoutePlanner, { type RoutePick } from "@/components/map/SafeRoutePlanner";
 import {
   Dialog,
   DialogContent,
@@ -54,7 +54,7 @@ import {
   type RouteCoordinate,
 } from "@/lib/contracts";
 
-const InteractiveMap = lazy(() => import("@/components/organisms/InteractiveMap"));
+const InteractiveMap = lazy(() => import("@/components/map/InteractiveMap"));
 const categories = ["all", ...CATEGORIES] as const;
 const priority = { critical: 0, high: 1, moderate: 2 };
 type DashboardSection = "overview" | "map" | "route" | "report";
@@ -72,6 +72,19 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
   const [details, setDetails] = useState<Crisis>();
   const [analysis, setAnalysis] = useState<Verification>();
   const [safeRoute, setSafeRoute] = useState<RouteView>();
+  // "Safe route here" links: /dashboard/route?from=lat,lng&to=lat,lng
+  const routeLink = useMemo(() => {
+    const point = (value: string | null) => {
+      const [latitude, longitude, extra] = (value ?? "").split(",").map(Number);
+      return value && extra === undefined && Number.isFinite(latitude) && Number.isFinite(longitude)
+        ? { latitude: latitude as number, longitude: longitude as number }
+        : undefined;
+    };
+    const destination = point(params.get("to"));
+    return destination ? { origin: point(params.get("from")), destination } : undefined;
+    // read once when the page opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [routePick, setRoutePick] = useState<RoutePick>(null);
   const [routeCoverage, setRouteCoverage] = useState<[number, number, number, number]>();
   const [pickedRoutePoint, setPickedRoutePoint] = useState<{
@@ -83,7 +96,7 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
     queryFn: ({ signal }) => api("/verify/shelters", z.array(shelterSchema), { signal }),
     staleTime: 60000,
     retry: 1,
-    enabled: section === "overview",
+    enabled: section === "overview" || section === "route",
   });
   useEffect(() => {
     if (section === "map" || section === "route") setMapLoaded(true);
@@ -314,6 +327,7 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
                     <InteractiveMap
                       safeRoute={safeRoute}
                       coverageBounds={routeCoverage}
+                      shelters={section === "route" && !demo ? shelters.data : undefined}
                       picking={routePick}
                       onPick={(coordinate) => {
                         if (routePick) setPickedRoutePoint({ point: routePick, coordinate });
@@ -356,6 +370,7 @@ export default function Dashboard({ section = "overview" }: { section?: Dashboar
               </div>
               {section === "route" && (
                 <SafeRoutePlanner
+                  initial={routeLink}
                   onCoverage={setRouteCoverage}
                   onRoute={setSafeRoute}
                   onPick={setRoutePick}

@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import {
   ArrowUpRight,
@@ -11,6 +11,8 @@ import {
   MapPin,
   Navigation,
   Phone,
+  Plus,
+  Route as RouteIcon,
   Search,
 } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
@@ -27,6 +29,12 @@ import {
   type Shelter,
 } from "@/lib/contracts";
 import { demoShelters } from "@/data/demo";
+import { useAuth } from "@/contexts/AuthContext";
+import ShelterForm from "@/components/shelters/ShelterForm";
+import MyShelters from "@/components/shelters/MyShelters";
+
+// Leaflet loads only when someone asks for nearby shelters.
+const ShelterMap = lazy(() => import("@/components/shelters/ShelterMap"));
 import { readSnapshot, saveSnapshot } from "@/lib/offline-cache";
 
 type Listed = Shelter & { distanceKm?: number };
@@ -41,6 +49,16 @@ export default function Shelters() {
   const [locating, setLocating] = useState(false);
   const [nearbyMessage, setNearbyMessage] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
+  const { isAuthenticated, isApproved } = useAuth();
+  const client = useQueryClient();
+  const [here, setHere] = useState<{ latitude: number; longitude: number }>();
+  const [registering, setRegistering] = useState(false);
+  const [registered, setRegistered] = useState(false);
+  /** Opens ResQ's hazard-aware route planner from here to the shelter. */
+  const safeRouteLink = (shelter: { latitude: number; longitude: number }) =>
+    here
+      ? `/dashboard/route?from=${here.latitude.toFixed(6)},${here.longitude.toFixed(6)}&to=${shelter.latitude},${shelter.longitude}`
+      : `/dashboard/route?to=${shelter.latitude},${shelter.longitude}`;
   const snapshot = useMemo(() => readSnapshot("shelters", z.array(shelterSchema)), []);
   const query = useQuery({
     queryKey: ["shelters"],
@@ -75,6 +93,7 @@ export default function Shelters() {
     setNearbyMessage("");
     try {
       const coords = await locate();
+      setHere({ latitude: coords.latitude, longitude: coords.longitude });
       const result = await api(
         `/verify/shelters/nearby?lat=${coords.latitude.toFixed(5)}&lng=${coords.longitude.toFixed(5)}`,
         nearbySheltersSchema,
@@ -199,6 +218,54 @@ export default function Shelters() {
           {nearbyMessage}
         </p>
       )}
+      {nearby && here && nearby.shelters.length > 0 && (
+        <Suspense fallback={<div className="map-skeleton shimmer" role="status" />}>
+          <ShelterMap you={here} shelters={nearby.shelters} />
+        </Suspense>
+      )}
+      {!demo && isAuthenticated && (
+        <section className="panel register-shelter" aria-labelledby="register-shelter-heading">
+          <div className="section-heading">
+            <span className="section-icon">
+              <Plus size={19} />
+            </span>
+            <h2 id="register-shelter-heading">{t("registerShelter")}</h2>
+          </div>
+          <p className="field-note">{t("registerShelterNote")}</p>
+          {registered && (
+            <p className="notice" role="status">
+              {t("shelterSubmitted")}
+            </p>
+          )}
+          {!isApproved ? (
+            <Link className="text-action" to="/account-approval">
+              {t("completeApproval")}
+            </Link>
+          ) : registering ? (
+            <ShelterForm
+              endpoint="/api/v1/shelters"
+              register
+              onDone={async () => {
+                setRegistering(false);
+                setRegistered(true);
+                await client.invalidateQueries({ queryKey: ["my-shelters"] });
+              }}
+            />
+          ) : (
+            <button
+              className="action secondary"
+              onClick={() => {
+                setRegistering(true);
+                setRegistered(false);
+              }}
+            >
+              <Plus size={16} />
+              {t("registerShelter")}
+            </button>
+          )}
+          <MyShelters />
+        </section>
+      )}
       <Reveal className="directory-note">
         <span className="card-emblem">
           <MapPin size={22} />
@@ -280,6 +347,12 @@ export default function Shelters() {
                   {remaining} {t("spaces")}
                 </p>
                 <div className="button-row">
+                  {!demo && (
+                    <Link className="action primary" to={safeRouteLink(shelter)}>
+                      <RouteIcon size={16} />
+                      {t("safeRouteHere")}
+                    </Link>
+                  )}
                   <a
                     className="action secondary"
                     href={directionsUrl(shelter)}

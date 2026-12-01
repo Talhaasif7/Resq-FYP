@@ -71,6 +71,8 @@ async function setup(page: Page, signedIn = false) {
   );
   await page.route("**/verify/feed**", (route) => route.fulfill({ json: [report, secondReport] }));
   await page.route("**/verify/shelters**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/shelters/review", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/shelters/mine", (route) => route.fulfill({ json: [] }));
   await page.route("**/routing/coverage", (route) => route.fulfill({ json: { areas: [] } }));
   // Keep the suite hermetic: no request may reach a real API.
   await page.route("**/api/v1/official-advisories", (route) => route.fulfill({ json: [] }));
@@ -1418,10 +1420,18 @@ test("shelters near me sorts by distance, offers directions and explains an expa
       json: { radiusKm: 50, expanded: true, shelters: [{ ...nearbyShelter, distanceKm: 23.4 }] },
     });
   });
+  await page.route("**/*.tile.openstreetmap.org/**", (route) => route.abort());
   await page.goto("/shelters");
   await page.getByRole("button", { name: "Shelters near me" }).click();
   await expect(page.getByText(/No shelters within 20 km\./)).toBeVisible();
   await expect(page.getByText("23.4 km away")).toBeVisible();
+  // You and the shelter on one map, and ResQ's hazard-aware route from here to it.
+  await expect(page.locator(".shelter-map .leaflet-interactive")).toHaveCount(2);
+  await expect(page.getByText("You are here")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Safe route here" })).toHaveAttribute(
+    "href",
+    "/dashboard/route?from=31.520000,74.350000&to=31.6,74.3",
+  );
   await expect(page.getByRole("link", { name: "Get directions" })).toHaveAttribute(
     "href",
     "https://www.google.com/maps/dir/?api=1&destination=31.6,74.3",
@@ -1539,6 +1549,118 @@ test("administrators add a shelter record with Urdu fields", async ({ page }) =>
   await page.getByRole("button", { name: "Save shelter" }).click();
   await expect(page.getByText("Shelter saved.")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Model Town Relief Camp" })).toBeVisible();
+});
+
+const pendingShelter = {
+  ...nearbyShelter,
+  id: "7e2d3c4b-5a69-4b8e-9f10-3b4c5d6e7f80",
+  name: "Gulberg Community Hall",
+  nameUr: "گلبرگ کمیونٹی ہال",
+  address: "Street 4, Gulberg III",
+  latitude: 31.52,
+  longitude: 74.35,
+  capacity: 80,
+  occupancy: 0,
+  active: false,
+  review: {
+    status: "pending",
+    submitted_by: "citizen-1",
+    submitted_at: new Date().toISOString(),
+    reviewed_by: null,
+    reviewed_at: null,
+    note: null,
+  },
+};
+
+test("approved members register a shelter that waits for verification", async ({ page }) => {
+  await setup(page, true);
+  let mine: object[] = [];
+  await page.route("**/api/v1/shelters/mine", (route) => route.fulfill({ json: mine }));
+  await page.route("**/api/v1/shelters", async (route) => {
+    const body = route.request().postDataJSON();
+    // Members can never publish directly: a registration carries no "active" flag.
+    expect(body).toEqual({
+      name: "Gulberg Community Hall",
+      nameUr: "گلبرگ کمیونٹی ہال",
+      city: "Lahore",
+      cityUr: "لاہور",
+      address: "Street 4, Gulberg III",
+      latitude: 31.52,
+      longitude: 74.35,
+      capacity: 80,
+      occupancy: 0,
+      phone: null,
+      facilities: ["Water"],
+    });
+    mine = [pendingShelter];
+    await route.fulfill({ status: 201, json: pendingShelter });
+  });
+  await page.goto("/shelters");
+  await page.getByRole("button", { name: "Register a shelter" }).click();
+  await page.getByLabel("Name (English)").fill("Gulberg Community Hall");
+  await page.getByLabel("Name (Urdu)").fill("گلبرگ کمیونٹی ہال");
+  await page.getByLabel("City (English)").fill("Lahore");
+  await page.getByLabel("City (Urdu)").fill("لاہور");
+  await page.getByLabel("Address").fill("Street 4, Gulberg III");
+  await page.getByLabel("Latitude").fill("31.52");
+  await page.getByLabel("Longitude").fill("74.35");
+  await page.getByLabel("Capacity").fill("80");
+  await page.getByLabel("Facilities, comma separated").fill("Water");
+  await expect(page.getByLabel("Open and listed publicly")).toHaveCount(0);
+  await accessible(page);
+  await page.getByRole("button", { name: "Submit for verification" }).click();
+  await expect(page.getByText(/The shelter is waiting for verification/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your shelter registrations" })).toBeVisible();
+  await expect(page.locator(".my-shelters")).toContainText("Awaiting verification");
+  await noOverflow(page);
+});
+
+test("signed-in members who are not approved are asked to finish approval first", async ({
+  page,
+}) => {
+  await setup(page, true);
+  await accountStatus(page, { status: "pending" });
+  await page.goto("/shelters");
+  await expect(page.getByRole("heading", { name: "Register a shelter" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Register a shelter" })).toHaveCount(0);
+});
+
+test("verified volunteers verify a registered shelter with a note", async ({ page }) => {
+  await setup(page, true);
+  await accountStatus(page, { role: "volunteer", verification_status: "verified" });
+  await page.addInitScript((value) => localStorage.setItem("resq_session", JSON.stringify(value)), {
+    ...session,
+    user: { ...session.user, app_metadata: { role: "volunteer", verification_status: "verified" } },
+  });
+  await page.route("**/verify/review", (route) => route.fulfill({ json: [] }));
+  let decided = false;
+  await page.route("**/api/v1/shelters/review", (route) =>
+    route.fulfill({
+      json: decided ? [] : [{ ...pendingShelter, submitted_by_name: "Test Citizen" }],
+    }),
+  );
+  await page.route(`**/api/v1/shelters/${pendingShelter.id}/review`, async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      decision: "verified",
+      note: "Called the warden, hall is open",
+    });
+    decided = true;
+    await route.fulfill({
+      json: {
+        ...pendingShelter,
+        active: true,
+        review: { ...pendingShelter.review, status: "verified" },
+      },
+    });
+  });
+  await page.goto("/verification");
+  await expect(page.getByRole("heading", { name: "Shelters to verify" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Gulberg Community Hall" })).toBeVisible();
+  await expect(page.getByText("Registered by: Test Citizen")).toBeVisible();
+  await page.getByLabel("How did you verify it?").fill("Called the warden, hall is open");
+  await accessible(page);
+  await page.getByRole("button", { name: "Verify shelter" }).click();
+  await expect(page.getByText("No shelters awaiting verification.")).toBeVisible();
 });
 
 test("profile shows earned reputation and volunteer badge progress", async ({ page }) => {

@@ -5,12 +5,13 @@ import { Check, CloudOff, Loader2, MapPin, ShieldCheck, X } from "lucide-react";
 import AppShell from "@/components/layout/AppShell";
 import PageIntro from "@/components/layout/PageIntro";
 import StateCard from "@/components/layout/StateCard";
+import ShelterReviewQueue from "@/components/shelters/ShelterReviewQueue";
 import Reveal from "@/components/motion/Reveal";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { api } from "@/lib/api";
 import { crisisSchema, reviewCrisisSchema } from "@/lib/contracts";
-import ReportEvidence from "@/components/organisms/ReportEvidence";
+import ReportEvidence from "@/components/incidents/ReportEvidence";
 
 /** Routing avoidance radius offered to reviewers, and the default per category. */
 const RADIUS_CHOICES = [50, 150, 300, 500, 1000, 2000, 5000];
@@ -216,6 +217,7 @@ export default function Verification() {
           )}
         </section>
       )}
+      {verified && <ShelterReviewQueue />}
     </AppShell>
   );
 }

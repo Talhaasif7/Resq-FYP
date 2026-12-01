@@ -38,6 +38,7 @@ export default function SafeRoutePlanner({
   picked,
   reportEpoch,
   readOnly = false,
+  initial,
 }: {
   onRoute: (route: RouteView | undefined) => void;
   onPick: (point: RoutePick) => void;
@@ -46,16 +47,33 @@ export default function SafeRoutePlanner({
   picked?: { point: Exclude<RoutePick, null>; coordinate: RouteCoordinate };
   reportEpoch: number;
   readOnly?: boolean;
+  /** Start/end from a link (e.g. "Safe route here" on a shelter); calculated straight away. */
+  initial?: { origin?: RouteCoordinate; destination?: RouteCoordinate };
 }) {
   const { t, isUrdu, language } = useTranslation();
   const { user, isApproved } = useAuth();
   const client = useQueryClient();
-  const [origin, setOrigin] = useState({ latitude: "", longitude: "" });
-  const [destination, setDestination] = useState({ latitude: "", longitude: "" });
+  const text = (point?: RouteCoordinate) =>
+    point
+      ? { latitude: String(point.latitude), longitude: String(point.longitude) }
+      : { latitude: "", longitude: "" };
+  const [origin, setOrigin] = useState(() => text(initial?.origin));
+  const [destination, setDestination] = useState(() => text(initial?.destination));
   const [request, setRequest] = useState<{
     origin: RouteCoordinate;
     destination: RouteCoordinate;
   }>();
+  // A link with both ends ("Safe route here") is checked as soon as the account is known to be
+  // approved; with only a destination the person adds a start point (or uses their location).
+  const linked = useRef(false);
+  useEffect(() => {
+    if (linked.current || !isApproved || readOnly || !initial?.origin) return;
+    linked.current = true;
+    const parsed = safeRouteInputSchema.safeParse(initial);
+    if (!parsed.success) return;
+    onLoadMap();
+    setRequest(parsed.data);
+  }, [initial, isApproved, readOnly, onLoadMap]);
   const coverage = useQuery({
     queryKey: ["routing-coverage"],
     queryFn: ({ signal }) =>

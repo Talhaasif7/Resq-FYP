@@ -13,7 +13,7 @@ import {
   UserRoundPlus,
 } from "lucide-react";
 import { Brand, LanguageToggle } from "./AppShell";
-import ThemeToggle from "@/components/ThemeToggle";
+import ThemeToggle from "@/components/layout/ThemeToggle";
 import OrbitArtwork from "./OrbitArtwork";
 import SiteFooter from "./SiteFooter";
 import { useAuth } from "@/contexts/AuthContext";

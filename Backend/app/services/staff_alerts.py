@@ -80,3 +80,15 @@ async def application_submitted(accounts: AccountRepository, notifications: Noti
                        ("رضاکار کی نئی کے وائی سی درخواست" if volunteer else "نیا اکاؤنٹ منظوری کا منتظر ہے",
                         "ریسکیو اکاؤنٹ جائزہ کھولیں۔"))
     await _send(notifications, message, sorted(recipients))
+
+
+async def shelter_submitted(accounts: AccountRepository, notifications: NotificationRepository,
+                            submitter_id: str) -> None:
+    """A newly registered shelter waits for a verified volunteer or administrator."""
+    recipients = (set(accounts.verified_volunteer_ids()) | set(settings.ACCOUNT_ADMIN_USER_IDS)) - {submitter_id}
+    if not recipients or not _due("shelter", APPLICATION_COOLDOWN_SECONDS):
+        return
+    message = _message("shelter", "/verification",
+                       ("New shelter awaiting verification", "Open the ResQ verification page."),
+                       ("نئی پناہ گاہ تصدیق کی منتظر", "ریسکیو تصدیقی صفحہ کھولیں۔"))
+    await _send(notifications, message, sorted(recipients))

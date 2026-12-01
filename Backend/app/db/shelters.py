@@ -7,19 +7,39 @@ from uuid import uuid4
 from app.core.config import settings
 from app.db.sqlite import SQLiteDatabase
 from app.db.supabase import database_request
-from app.models.shelters import NearbyShelter, ShelterInput, ShelterRecord
+from app.models.shelters import NearbyShelter, ShelterInput, ShelterRecord, ShelterReview
 from app.services.geo import distance_km
 
 SEARCH_RADII_KM = (20, 50, 100)
 
 
 
-def build_record(shelter_id: str, data: ShelterInput) -> ShelterRecord:
-    return ShelterRecord(id=shelter_id, updatedAt=datetime.now(timezone.utc), **data.model_dump())
+def build_record(shelter_id: str, data: ShelterInput, review: ShelterReview | None = None) -> ShelterRecord:
+    return ShelterRecord(id=shelter_id, updatedAt=datetime.now(timezone.utc), review=review, **data.model_dump())
 
 
 def public_payload(record: ShelterRecord) -> dict:
+    """What is stored: everything except the active flag (a column of its own)."""
     return record.model_dump(mode="json", exclude={"active"})
+
+
+def public_fields(record: ShelterRecord) -> dict:
+    """What anyone may see: no verification or submitter details."""
+    return record.model_dump(mode="json", exclude={"active", "review"})
+
+
+def admin_review(admin_id: str) -> ShelterReview:
+    now = datetime.now(timezone.utc)
+    return ShelterReview(status="verified", submitted_by=admin_id, submitted_at=now, reviewed_by=admin_id,
+                         reviewed_at=now, note="Added by an administrator")
+
+
+def reviewed(record: ShelterRecord, reviewer_id: str, decision: str, note: str) -> ShelterRecord:
+    record.review = (record.review or admin_review(reviewer_id)).model_copy(update={
+        "status": decision, "reviewed_by": reviewer_id, "reviewed_at": datetime.now(timezone.utc), "note": note})
+    record.active = decision == "verified"
+    record.updatedAt = datetime.now(timezone.utc)
+    return record
 
 
 class SQLiteShelterRepository(SQLiteDatabase):
@@ -49,11 +69,11 @@ class SQLiteShelterRepository(SQLiteDatabase):
         for record in self.list_active():
             distance = distance_km(latitude, longitude, record.latitude, record.longitude)
             if distance <= radius_km:
-                found.append(NearbyShelter(**public_payload(record), distanceKm=round(distance, 2)))
+                found.append(NearbyShelter(**public_fields(record), distanceKm=round(distance, 2)))
         return sorted(found, key=lambda item: item.distanceKm)[:100]
 
-    def create(self, data: ShelterInput, admin_id: str) -> ShelterRecord:
-        record = build_record(str(uuid4()), data)
+    def create(self, data: ShelterInput, admin_id: str, review: ShelterReview | None = None) -> ShelterRecord:
+        record = build_record(str(uuid4()), data, review or admin_review(admin_id))
         with self.connect() as db:
             db.execute("INSERT INTO shelters(id,payload,active,latitude,longitude,updated_by) VALUES(?,?,?,?,?,?)",
                        (record.id, json.dumps(public_payload(record)), record.active, record.latitude,
@@ -61,7 +81,8 @@ class SQLiteShelterRepository(SQLiteDatabase):
         return record
 
     def update(self, shelter_id: str, data: ShelterInput, admin_id: str) -> ShelterRecord | None:
-        record = build_record(shelter_id, data)
+        existing = self.get(shelter_id)
+        record = build_record(shelter_id, data, existing.review if existing else None)
         with self.connect() as db:
             changed = db.execute("UPDATE shelters SET payload=?,active=?,latitude=?,longitude=?,updated_by=?,"
                                  "updated_at=CURRENT_TIMESTAMP WHERE id=?",
@@ -73,6 +94,23 @@ class SQLiteShelterRepository(SQLiteDatabase):
         with self.connect() as db:
             row = db.execute("SELECT payload, active FROM shelters WHERE id=?", (shelter_id,)).fetchone()
         return ShelterRecord(**json.loads(row[0]), active=bool(row[1])) if row else None
+
+    def save(self, record: ShelterRecord, actor_id: str) -> ShelterRecord:
+        with self.connect() as db:
+            db.execute("UPDATE shelters SET payload=?,active=?,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                       (json.dumps(public_payload(record)), record.active, actor_id, record.id))
+        return record
+
+    def by_review(self, status: str | None = None, submitted_by: str | None = None) -> list[ShelterRecord]:
+        clauses, args = [], []
+        if status:
+            clauses.append("json_extract(payload,'$.review.status')=?"); args.append(status)
+        if submitted_by:
+            clauses.append("json_extract(payload,'$.review.submitted_by')=?"); args.append(submitted_by)
+        with self.connect() as db:
+            rows = db.execute("SELECT payload, active FROM shelters WHERE " + " AND ".join(clauses) +
+                              " ORDER BY json_extract(payload,'$.review.submitted_at') LIMIT 200", args).fetchall()
+        return [ShelterRecord(**json.loads(payload), active=bool(active)) for payload, active in rows]
 
 
 class SupabaseShelterRepository:
@@ -96,13 +134,14 @@ class SupabaseShelterRepository:
         return {"payload": public_payload(record), "active": record.active, "latitude": record.latitude,
                 "longitude": record.longitude, "updated_at": record.updatedAt.isoformat()}
 
-    def create(self, data: ShelterInput, admin_id: str) -> ShelterRecord:
-        record = build_record(str(uuid4()), data)
+    def create(self, data: ShelterInput, admin_id: str, review: ShelterReview | None = None) -> ShelterRecord:
+        record = build_record(str(uuid4()), data, review or admin_review(admin_id))
         database_request("POST", "shelters", body={"id": record.id, **self._row(record)})
         return record
 
     def update(self, shelter_id: str, data: ShelterInput, admin_id: str) -> ShelterRecord | None:
-        record = build_record(shelter_id, data)
+        existing = self.get(shelter_id)
+        record = build_record(shelter_id, data, existing.review if existing else None)
         rows = database_request("PATCH", "shelters", params={"id": f"eq.{shelter_id}"}, body=self._row(record))
         return record if rows else None
 
@@ -110,6 +149,18 @@ class SupabaseShelterRepository:
         rows = self._parse(database_request("GET", "shelters",
                                             params={"select": "payload,active", "id": f"eq.{shelter_id}"}))
         return rows[0] if rows else None
+
+    def save(self, record: ShelterRecord, actor_id: str) -> ShelterRecord:
+        database_request("PATCH", "shelters", params={"id": f"eq.{record.id}"}, body=self._row(record))
+        return record
+
+    def by_review(self, status: str | None = None, submitted_by: str | None = None) -> list[ShelterRecord]:
+        params = {"select": "payload,active", "order": "updated_at.asc", "limit": 200}
+        if status:
+            params["payload->review->>status"] = f"eq.{status}"
+        if submitted_by:
+            params["payload->review->>submitted_by"] = f"eq.{submitted_by}"
+        return self._parse(database_request("GET", "shelters", params=params))
 
 
 ShelterRepository = SQLiteShelterRepository | SupabaseShelterRepository

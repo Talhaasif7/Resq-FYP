@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { LanguageProvider } from "@/contexts/LanguageContext";
-import OfficialAdvisories from "@/components/organisms/OfficialAdvisories";
+import OfficialAdvisories from "@/components/alerts/OfficialAdvisories";
 import { api } from "@/lib/api";
 
 vi.mock("@/lib/api", () => ({ api: vi.fn() }));

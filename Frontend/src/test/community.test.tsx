@@ -13,8 +13,8 @@ import {
   type QuestionThread,
 } from "@/lib/community";
 import type { Crisis } from "@/lib/contracts";
-import CommunityQuestions from "@/components/organisms/CommunityQuestions";
-import CommunityChat from "@/components/organisms/CommunityChat";
+import CommunityQuestions from "@/components/community/CommunityQuestions";
+import CommunityChat from "@/components/community/CommunityChat";
 
 vi.mock("@/contexts/AuthContext", () => ({ useAuth: vi.fn() }));
 vi.mock("@/lib/api", async () => ({

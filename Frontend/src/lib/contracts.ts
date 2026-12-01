@@ -155,7 +155,21 @@ export const nearbySheltersSchema = z.object({
   shelters: z.array(shelterSchema.and(z.object({ distanceKm: z.number().nonnegative() }))),
 });
 export type NearbyShelters = z.infer<typeof nearbySheltersSchema>;
-export const shelterRecordSchema = shelterSchema.and(z.object({ active: z.boolean() }));
+export const shelterReviewSchema = z.object({
+  status: z.enum(["pending", "verified", "rejected"]),
+  submitted_by: z.string(),
+  submitted_at: z.string(),
+  reviewed_by: z.string().nullable(),
+  reviewed_at: z.string().nullable(),
+  note: z.string().nullable(),
+});
+export const shelterRecordSchema = shelterSchema.and(
+  z.object({ active: z.boolean(), review: shelterReviewSchema.nullable().optional() }),
+);
+export const shelterSubmissionSchema = shelterRecordSchema.and(
+  z.object({ submitted_by_name: z.string().nullable().optional() }),
+);
+export type ShelterSubmission = z.infer<typeof shelterSubmissionSchema>;
 export type ShelterRecord = z.infer<typeof shelterRecordSchema>;
 export const sessionSchema = z.object({
   access_token: z.string().min(1),

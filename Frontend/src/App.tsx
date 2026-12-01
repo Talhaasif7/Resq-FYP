@@ -4,8 +4,8 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { LanguageProvider, useTranslation } from "@/contexts/LanguageContext";
 import { MotionProvider } from "@/contexts/MotionContext";
-import ErrorBoundary from "@/components/ErrorBoundary";
-import ProtectedRoute from "@/components/ProtectedRoute";
+import ErrorBoundary from "@/components/layout/ErrorBoundary";
+import ProtectedRoute from "@/components/layout/ProtectedRoute";
 import Landing from "@/pages/Landing";
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"));

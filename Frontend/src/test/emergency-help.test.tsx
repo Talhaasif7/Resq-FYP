@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { LanguageProvider } from "@/contexts/LanguageContext";
 import { useAuth } from "@/contexts/AuthContext";
-import EmergencyHelp from "@/components/organisms/EmergencyHelp";
+import EmergencyHelp from "@/components/sos/EmergencyHelp";
 import { api } from "@/lib/api";
 import { locate, rememberLocation } from "@/lib/geolocation";
 

@@ -4,7 +4,7 @@ import { Loader2, ShieldCheck } from "lucide-react";
 import { Brand, LanguageToggle } from "@/components/layout/AppShell";
 import OrbitArtwork from "@/components/layout/OrbitArtwork";
 import SiteFooter from "@/components/layout/SiteFooter";
-import ThemeToggle from "@/components/ThemeToggle";
+import ThemeToggle from "@/components/layout/ThemeToggle";
 import GoogleButton, { GoogleMark } from "@/components/auth/GoogleButton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/contexts/LanguageContext";
