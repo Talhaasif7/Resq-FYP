@@ -22,7 +22,7 @@ ResQ lets citizens report incidents with location, photos and voice notes; indep
 | Shelters | "Shelters near me" (20 → 50 → 100 km) with a map of you and the nearest shelters, distances, capacity status, *Safe route here* (opens the hazard-aware route planner from your location to the shelter) and device directions. Approved members can register a shelter; it stays hidden until a KYC-verified volunteer or administrator verifies it with a note (nobody can verify their own). Administrators maintain records and occupancy. |
 | SOS | 5-second cancel window, GPS or last-known location, push to verified volunteers and admins, responder queue with acknowledge/resolve. ResQ does not dispatch emergency services. |
 | Notifications | Standard Web Push (VAPID, no Firebase) for verified alerts (all of Pakistan or within 50 km of a rounded location), SOS, review and KYC reminders, and the applicant's review decision (also by email); server-generated English and Urdu voice for every alert's full description (device voice as fallback). |
-| Official advisories | NDMA alerts and advisories and PDMA Sindh advisories read from their public websites, plus PMD CAP, shown as unreviewed source advisories and queued for admin review. |
+| Official advisories | NDMA alerts and advisories and PDMA Punjab, Sindh and Khyber Pakhtunkhwa advisories read from their public websites, plus PMD CAP, shown as unreviewed source advisories and queued for admin review. |
 | Community | Public Q&A with votes and verified answers, per-incident live chat with presence and reconnect queueing, multilingual moderation (abuse, threats, CNIC numbers, donation fraud, links). |
 | Offline and install | Last alerts and shelters readable offline, installable web app (manifest + service worker). |
 | Accessibility | English/Urdu with RTL, light/dark themes, keyboard and screen-reader support, axe-checked pages. |
@@ -79,7 +79,7 @@ Backend settings are read from `Backend/.env` (never committed):
 | `ACCOUNT_ADMIN_USER_IDS` | JSON list of administrator user UUIDs (also receive SOS and KYC pushes). `app_metadata.role=admin` also grants admin access. |
 | `DATABASE_URL`, `ROUTING_ENABLED`, `ROUTING_DB_POOLER_HOST`, `ROUTING_STATEMENT_TIMEOUT_MS`, `ROUTING_SSL_ROOT_CERT` | PostGIS routing and controlled migrations. See [safe routing](docs/SAFE_ROUTING.md). |
 | `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY`, `WEBPUSH_SUBJECT` | Closed-app push (no Firebase). Generate with `python Backend/scripts/generate_vapid_keys.py`; set the subject to a real `mailto:` contact. See [real-time alerts](docs/REALTIME_ALERTS.md). |
-| `SCRAPE_AGENCY_PAGES` | `true` by default: read the public NDMA and PDMA Sindh pages every 15 minutes. See [official feeds](docs/OFFICIAL_FEEDS.md). |
+| `SCRAPE_AGENCY_PAGES` | `true` by default: read the public NDMA and PDMA (Punjab, Sindh, KP) pages every 15 minutes. See [official feeds](docs/OFFICIAL_FEEDS.md). |
 | `NDMA_FEED_URL`, `PDMA_FEED_URL`, `OFFICIAL_FEED_SOURCES` | Optional approved JSON feeds; configured sources replace the defaults. |
 | `REDIS_URL` | Distributed rate limiting (required in production). |
 | `ENABLE_VOICE_MODELS`, `VOICE_CACHE_DIR` | `true` by default: load the local translation and English/Urdu speech models (about 600 MB, downloaded once) and cache generated audio. |

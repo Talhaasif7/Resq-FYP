@@ -132,7 +132,8 @@ def parse_cap_advisory(content: bytes, source_url: str, now: datetime | None = N
 
 
 SOURCE_LABELS = {"pmd-cap": ("PMD", "PMD · Alert Hub"), "ndma-alerts": ("NDMA", "NDMA · ndma.gov.pk"),
-                 "ndma-advisories": ("NDMA", "NDMA · advisory document"), "pdma-sindh": ("PDMA", "PDMA Sindh")}
+                 "ndma-advisories": ("NDMA", "NDMA · advisory document"), "pdma-sindh": ("PDMA", "PDMA Sindh"),
+                 "pdma-punjab": ("PDMA", "PDMA Punjab"), "pdma-kp": ("PDMA", "PDMA Khyber Pakhtunkhwa")}
 
 
 def public_cap_advisory(record: OfficialRecord, now: datetime | None = None) -> PublicAdvisory | None:

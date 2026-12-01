@@ -10,6 +10,11 @@ Sources (robots.txt checked 25 November 2026; scraped paths are allowed):
 - https://ndma.gov.pk/alerts: the page embeds its alert list as JSON (`var allAlerts`).
 - https://ndma.gov.pk/advisories: a list of dated advisory PDFs.
 - https://pdma.gos.pk/ (PDMA Sindh): yearly "Alerts & Advisories" pages with tables.
+- https://pdma.punjab.gov.pk/ (PDMA Punjab): weather, flood, heatwave, drought and snow advisory lists
+  (dated PDF cards). Checked 1 December 2026; its robots.txt returns 403, so polling stays at one
+  request per list every 15 minutes.
+- https://rms.pdma.gov.pk/KPWeatherAdvisory.aspx (PDMA Khyber Pakhtunkhwa): the latest dated weather
+  advisory PDF. No robots.txt (404). PDMA Balochistan publishes no advisory list (checked 1 Dec 2026).
 """
 import html
 import json
@@ -25,7 +30,10 @@ MAX_ITEMS = 30
 
 NDMA_HOSTS = frozenset({"ndma.gov.pk", "www.ndma.gov.pk", "alert.ndma.gov.pk"})
 SINDH_HOSTS = frozenset({"pdma.gos.pk", "www.pdma.gos.pk"})
-SOURCE_HOSTS = {"ndma-alerts": NDMA_HOSTS, "ndma-advisories": NDMA_HOSTS, "pdma-sindh": SINDH_HOSTS}
+PUNJAB_HOSTS = frozenset({"pdma.punjab.gov.pk"})
+KP_HOSTS = frozenset({"rms.pdma.gov.pk"})
+SOURCE_HOSTS = {"ndma-alerts": NDMA_HOSTS, "ndma-advisories": NDMA_HOSTS, "pdma-sindh": SINDH_HOSTS,
+                "pdma-punjab": PUNJAB_HOSTS, "pdma-kp": KP_HOSTS}
 
 # NDMA's own priority scale (rendered on its page as Extreme/Severe/Moderate/Minor).
 NDMA_PRIORITY = {"1": ("Extreme", "critical"), "2": ("Severe", "high"), "3": ("Moderate", "moderate"),
@@ -36,7 +44,7 @@ NDMA_CATEGORY = {"rain": "floods", "flood": "floods", "flash flood": "floods", "
                  "smog": "smog", "heatwave": "heatwave", "heat wave": "heatwave", "fire": "fire",
                  "forest fire": "fire"}
 # How long a scraped advisory stays on the public panel after its issue date.
-DISPLAY_DAYS = {"ndma-alerts": 3, "ndma-advisories": 5, "pdma-sindh": 3}
+DISPLAY_DAYS = {"ndma-alerts": 3, "ndma-advisories": 5, "pdma-sindh": 3, "pdma-punjab": 3, "pdma-kp": 3}
 
 
 def clean(value: object, limit: int) -> str:
@@ -314,6 +322,102 @@ def parse_sindh_page(content: bytes, page_url: str, now: datetime | None = None)
         if len(items) == MAX_ITEMS:
             break
     return items
+
+
+# ---------------------------------------------------------------- PDMA Punjab
+
+# The first list is the configured source page; the poller fetches the others after it.
+PUNJAB_PAGES = (
+    "https://pdma.punjab.gov.pk/weather-advisory",
+    "https://pdma.punjab.gov.pk/flood-advisory",
+    "https://pdma.punjab.gov.pk/heatwave-advisory",
+    "https://pdma.punjab.gov.pk/drought-advisories",
+    "https://pdma.punjab.gov.pk/snow-advisory",
+)
+_PUNJAB_CARD = re.compile(r"<a\s[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", re.S | re.IGNORECASE)
+_PUNJAB_DATE = re.compile(r"<time[^>]*datetime=\"(\d{4}-\d{2}-\d{2})T")
+_PUNJAB_TITLE = re.compile(r"class=\"news-title-wrap\"[^>]*>(.*?)</div>", re.S)
+# Title words → ResQ categories; anything else is left for the reviewing administrator.
+_TITLE_CATEGORY = (("flood", "floods"), ("heatwave", "heatwave"), ("heat wave", "heatwave"), ("smog", "smog"),
+                   ("earthquake", "earthquakes"), ("landslide", "landslide"))
+
+
+def _category(title: str) -> str | None:
+    lowered = title.lower()
+    return next((category for word, category in _TITLE_CATEGORY if word in lowered), None)
+
+
+def _document_item(source_id: str, agency: str, area: str, title: str, day: datetime, url: str) -> dict:
+    issued, expires = issue_window(day, source_id)
+    label = f"{agency} {title} – {day.strftime('%d %B %Y')}"
+    item = {
+        # The date is part of the id: PDMA Punjab reuses file names such as Weather_Advisory.pdf.
+        "event_id": f"{source_id}-{day.strftime('%Y%m%d')}-"
+                    + re.sub(r"[^a-z0-9]+", "-", urlsplit(url).path.lower()).strip("-")[-120:],
+        "title": label[:160],
+        "description": f"{label}. Official {agency} document (PDF). Open the source document for affected "
+                       "districts and guidance.",
+        "location": area,
+        "timestamp": issued.isoformat(),
+        "expires_at": expires.isoformat(),
+        "document": True,
+        "source_url": url,
+        "confirmed": False,
+    }
+    category = _category(title)
+    if category:
+        item["category"] = category
+    return item
+
+
+def parse_punjab_page(content: bytes, page_url: str, now: datetime | None = None) -> list[dict]:
+    """Drupal advisory list: each card links a PDF and carries <time datetime> and a title."""
+    now = now or datetime.now(timezone.utc)
+    text = content.decode("utf-8", errors="replace")
+    if 'class="view-content' not in text:
+        if 'class="view-empty' in text:
+            return []
+        raise ValueError("PDMA Punjab advisory list is missing; the page may have changed")
+    items: list[dict] = []
+    seen: set[str] = set()
+    for href, card in _PUNJAB_CARD.findall(text):
+        url = safe_url(urljoin(page_url, href), PUNJAB_HOSTS)
+        date, title = _PUNJAB_DATE.search(card), _PUNJAB_TITLE.search(card)
+        if not (url and url.lower().endswith(".pdf") and date and title) or url in seen:
+            continue
+        day = parse_day(date.group(1), ("%Y-%m-%d",))
+        name = clean(title.group(1).replace("_", " "), 120)
+        if not day or len(name) < 4 or not recent(day, now):
+            continue
+        seen.add(url)
+        items.append(_document_item("pdma-punjab", "PDMA Punjab", "Punjab", name, day, url))
+        if len(items) == MAX_ITEMS:
+            break
+    return items
+
+
+# ------------------------------------------------------------ PDMA Khyber Pakhtunkhwa
+
+_KP_HEAD = re.compile(r'id="ContentPlaceHolder1_lblHead"[^>]*>(.*?)</span>', re.S)
+_KP_DATED = re.compile(r"Dated:\s*(\d{1,2}/\d{1,2}/\d{4})")
+_KP_PDF = re.compile(r'<iframe[^>]*src="([^"]+\.pdf)"', re.IGNORECASE)
+
+
+def parse_kp_weather(content: bytes, page_url: str, now: datetime | None = None) -> list[dict]:
+    """The KP PEOC page shows only the latest advisory: "… Dated: dd/mm/yyyy" and the PDF in an iframe."""
+    now = now or datetime.now(timezone.utc)
+    text = content.decode("utf-8", errors="replace")
+    head = _KP_HEAD.search(text)
+    if not head:
+        raise ValueError("PDMA KP advisory heading is missing; the page may have changed")
+    dated, pdf = _KP_DATED.search(head.group(1)), _KP_PDF.search(text)
+    if not (dated and pdf):
+        return []
+    day = parse_day(dated.group(1), ("%d/%m/%Y",))
+    url = safe_url(urljoin(page_url, html.unescape(pdf.group(1))), KP_HOSTS)
+    if not (day and url) or not recent(day, now):
+        return []
+    return [_document_item("pdma-kp", "PDMA Khyber Pakhtunkhwa", "Khyber Pakhtunkhwa", "Weather Advisory", day, url)]
 
 
 def allowed_source_link(source_id: str, url: object) -> bool:

@@ -40,10 +40,10 @@ The most important design decision: **no automated score ever publishes a commun
 NDMA and PDMA have no public API, so ResQ reads their public pages (robots.txt checked):
 
 - **NDMA alerts**: the alerts page embeds its alert list as JSON, so ResQ reads structured fields (hazard, NDMA priority, impact, advised action, date) instead of fragile HTML. A live run on 25 November 2026 collected 11 current alerts (rainfall and smog warnings).
-- **NDMA advisories** and **PDMA Sindh** advisories: dated PDF documents listed on their pages.
+- **NDMA advisories** and **PDMA Punjab, Sindh and Khyber Pakhtunkhwa** advisories: dated PDF documents listed on their pages (Punjab's weather, flood, heatwave, drought and snow lists; KP's latest weather advisory).
 - **PMD** CAP alerts through Alert Hub.
 
-These appear in a **Source advisories** panel marked "awaiting local review" and go into an admin inbox. A province-wide rain warning is never turned into a point on the routing map automatically, because a single representative coordinate would block the wrong roads; an administrator must confirm a precise location first. PDMA Punjab could not be reached from the development network, and the KP and Balochistan sites publish no alert list.
+These appear in a **Source advisories** panel marked "awaiting local review" and go into an admin inbox. A province-wide rain warning is never turned into a point on the routing map automatically, because a single representative coordinate would block the wrong roads; an administrator must confirm a precise location first. PDMA Balochistan publishes no advisory list, so it is the one province without a reader.
 
 ### Real-time delivery without a vendor lock-in
 

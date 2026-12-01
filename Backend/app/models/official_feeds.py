@@ -13,7 +13,11 @@ SCRAPED_SOURCES = {
     "ndma_alerts": ("ndma-alerts", "NDMA", "https://ndma.gov.pk/alerts"),
     "ndma_advisories": ("ndma-advisories", "NDMA", "https://ndma.gov.pk/advisories"),
     "pdma_sindh": ("pdma-sindh", "PDMA", "https://pdma.gos.pk/"),
+    "pdma_punjab": ("pdma-punjab", "PDMA", "https://pdma.punjab.gov.pk/weather-advisory"),
+    "pdma_kp": ("pdma-kp", "PDMA", "https://rms.pdma.gov.pk/KPWeatherAdvisory.aspx"),
 }
+# Advisory sources whose pending records feed the public "source advisories" panel.
+ADVISORY_SOURCE_IDS = ("pmd-cap", "ndma-alerts", "ndma-advisories", "pdma-sindh", "pdma-punjab", "pdma-kp")
 
 
 class OfficialSource(BaseModel):
@@ -24,7 +28,8 @@ class OfficialSource(BaseModel):
     is_mock: bool = True
     auto_publish: bool = False
     simulation: bool = False
-    format: Literal["json", "html", "cap_rss", "ndma_alerts", "ndma_advisories", "pdma_sindh"] = "json"
+    format: Literal["json", "html", "cap_rss", "ndma_alerts", "ndma_advisories", "pdma_sindh", "pdma_punjab",
+                    "pdma_kp"] = "json"
 
     @model_validator(mode="after")
     def trusted_transport(self) -> "OfficialSource":

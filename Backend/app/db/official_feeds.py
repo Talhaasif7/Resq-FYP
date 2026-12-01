@@ -6,7 +6,7 @@ from app.core.config import settings
 from app.db.reports import SQLiteReportRepository
 from app.db.sqlite import SQLiteDatabase
 from app.db.supabase import database_request
-from app.models.official_feeds import OfficialRecord
+from app.models.official_feeds import ADVISORY_SOURCE_IDS, OfficialRecord
 from app.models.reports import Crisis
 
 
@@ -81,9 +81,9 @@ class SQLiteOfficialRepository(SQLiteDatabase):
         with self.connect() as db:
             rows = db.execute(
                 "SELECT payload FROM official_events WHERE "
-                "json_extract(payload,'$.source_id') IN ('pmd-cap','ndma-alerts','ndma-advisories','pdma-sindh') AND "
+                f"json_extract(payload,'$.source_id') IN ({','.join('?' * len(ADVISORY_SOURCE_IDS))}) AND "
                 "json_extract(payload,'$.status')='PENDING_ADMIN_REVIEW' "
-                "ORDER BY json_extract(payload,'$.received_at') DESC LIMIT 100"
+                "ORDER BY json_extract(payload,'$.received_at') DESC LIMIT 100", ADVISORY_SOURCE_IDS
             ).fetchall()
         return [OfficialRecord.model_validate_json(row[0]) for row in rows]
 
@@ -121,7 +121,7 @@ class SupabaseOfficialRepository:
 
     def cap_advisories(self) -> list[OfficialRecord]:
         rows = database_request("GET", "official_events", params={
-            "select": "payload", "payload->>source_id": "in.(pmd-cap,ndma-alerts,ndma-advisories,pdma-sindh)",
+            "select": "payload", "payload->>source_id": f"in.({','.join(ADVISORY_SOURCE_IDS)})",
             "payload->>status": "eq.PENDING_ADMIN_REVIEW",
             "order": "updated_at.desc", "limit": 100,
         })

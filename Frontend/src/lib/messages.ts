@@ -545,8 +545,8 @@ export const messages = {
   sourceAdvisories: ["Source advisories", "ماخذ کی ہدایات"],
   sourceCheckInterval: ["Checks every 2 minutes", "ہر ۲ منٹ بعد جانچ"],
   sourceAdvisoryNote: [
-    "Current NDMA, PDMA Sindh and PMD notices, read from their public websites and Alert Hub. Awaiting ResQ review; regional warnings are not precise road hazards.",
-    "این ڈی ایم اے، پی ڈی ایم اے سندھ اور محکمہ موسمیات کی موجودہ ہدایات، ان کی سرکاری ویب سائٹس اور الرٹ ہب سے۔ ریسکیو کے جائزے کی منتظر؛ علاقائی انتباہات مخصوص سڑک کے خطرات نہیں ہیں۔",
+    "Current NDMA, PDMA (Punjab, Sindh, Khyber Pakhtunkhwa) and PMD notices, read from their public websites and Alert Hub. Awaiting ResQ review; regional warnings are not precise road hazards.",
+    "این ڈی ایم اے، پی ڈی ایم اے (پنجاب، سندھ، خیبر پختونخوا) اور محکمہ موسمیات کی موجودہ ہدایات، ان کی سرکاری ویب سائٹس اور الرٹ ہب سے۔ ریسکیو کے جائزے کی منتظر؛ علاقائی انتباہات مخصوص سڑک کے خطرات نہیں ہیں۔",
   ],
   sourceNew: ["New official advisory received", "نئی سرکاری ہدایت موصول ہوئی"],
   sourceNoCurrent: ["No current official advisories", "کوئی موجودہ سرکاری ہدایت نہیں"],

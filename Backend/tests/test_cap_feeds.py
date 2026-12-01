@@ -30,7 +30,8 @@ def test_default_sources_include_review_only_pmd_and_simulation(monkeypatch):
     monkeypatch.setattr(settings, "NDMA_FEED_URL", "")
     monkeypatch.setattr(settings, "PDMA_FEED_URL", "")
     sources = get_feed_sources()
-    assert [entry.id for entry in sources] == ["resq-simulator", "pmd-cap", "ndma-alerts", "ndma-advisories", "pdma-sindh"]
+    assert [entry.id for entry in sources] == ["resq-simulator", "pmd-cap", "ndma-alerts", "ndma-advisories", "pdma-sindh",
+                                                "pdma-punjab", "pdma-kp"]
     assert sources[0].simulation and sources[0].auto_publish
     assert all(not entry.simulation and not entry.auto_publish for entry in sources[1:])
     monkeypatch.setattr(settings, "SCRAPE_AGENCY_PAGES", False)

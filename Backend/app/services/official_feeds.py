@@ -15,7 +15,8 @@ from app.db.official_feeds import OfficialRepository
 from app.models.official_feeds import OfficialEvent, OfficialRecord, OfficialSource
 from app.models.reports import Crisis
 from app.services.cap_feeds import current_cap_links, parse_cap_advisory
-from app.services.agency_scrapers import (parse_ndma_advisories, parse_ndma_alerts, parse_sindh_page,
+from app.services.agency_scrapers import (PUNJAB_PAGES, parse_kp_weather, parse_ndma_advisories, parse_ndma_alerts,
+                                          parse_punjab_page, parse_sindh_page,
                                           sindh_alert_pages)
 from app.services.events import feed_events
 
@@ -23,7 +24,7 @@ logger = logging.getLogger(__name__)
 POLL_INTERVAL_SECONDS = 120
 # Public agency websites are read at most every 15 minutes to keep load negligible.
 SCRAPE_INTERVAL_SECONDS = 900
-SCRAPED_FORMATS = frozenset({"ndma_alerts", "ndma_advisories", "pdma_sindh"})
+SCRAPED_FORMATS = frozenset({"ndma_alerts", "ndma_advisories", "pdma_sindh", "pdma_punjab", "pdma_kp"})
 PAGE_LIMIT = 2097152
 
 ALERT_TERMS = re.compile(
@@ -186,6 +187,17 @@ class OfficialFeedPoller:
                 logger.warning("PDMA Sindh advisory page unavailable or changed")
         return items[:100]
 
+    async def _punjab_advisories(self, first_page: bytes) -> list[dict]:
+        # The configured page must parse (a redesign marks the source unavailable); the other
+        # lists are best effort so one broken list does not hide the rest.
+        items = parse_punjab_page(first_page, PUNJAB_PAGES[0])
+        for page in PUNJAB_PAGES[1:]:
+            try:
+                items.extend(parse_punjab_page(await self._page(page), page))
+            except (httpx.HTTPError, ValueError):
+                logger.warning("PDMA Punjab advisory list unavailable or changed")
+        return items[:100]
+
     async def _cap_advisories(self, content: bytes) -> list[dict]:
         links = current_cap_links(content)
         semaphore = asyncio.Semaphore(4)
@@ -239,6 +251,10 @@ class OfficialFeedPoller:
                         items = parse_ndma_advisories(bytes(content))
                     elif source.format == "pdma_sindh":
                         items = await self._sindh_advisories(bytes(content))
+                    elif source.format == "pdma_punjab":
+                        items = await self._punjab_advisories(bytes(content))
+                    elif source.format == "pdma_kp":
+                        items = parse_kp_weather(bytes(content), source.url)
                     else:
                         data = json.loads(content, parse_constant=lambda _: (_ for _ in ()).throw(ValueError("Nonfinite JSON")))
                         items = data.get("events") if isinstance(data, dict) else data
